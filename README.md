@@ -4,5 +4,6 @@ Coffeeshop is an offline-first Android point-of-sale portfolio demo. Run a ficti
 
 - [PRD: what visitors try and how we measure it](docs/prd.md)
 - [TRD: architecture, diagrams, pinned stack and release gates](docs/trd.md)
+- [Rakit UI gaps found while building the register](docs/rakit-gaps.md)
 
-These documents define the portfolio build. No app, service, website, or deployment has been implemented yet.
+The first UI slice is in [apps/pos](apps/pos/README.md): a clickable Flutter register with fake in-memory data and services. Device storage, the sync API, simulated QRIS, the web admin and Clerk are not implemented yet.

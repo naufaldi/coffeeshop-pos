@@ -1,0 +1,88 @@
+import 'package:flutter/material.dart';
+import 'package:rakit_ui/rakit_ui.dart';
+
+import '../register/register_controller.dart';
+import '../services/fake_services.dart';
+
+Future<void> showSyncSheet(BuildContext context) =>
+    showPaymentSheet<void>(context: context, builder: (_) => const SyncSheet());
+
+class SyncSheet extends StatelessWidget {
+  const SyncSheet({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final register = RegisterScope.of(context);
+    final theme = PaymentTheme.of(context);
+    final connectivity = register.services.connectivity;
+    final pending = register.pendingSales.length;
+    final synced = [
+      for (final s in register.sales)
+        if (!s.isExample && !register.pendingSales.contains(s)) s,
+    ].length;
+    return PaymentSheet(
+      header: PaymentSheetHeader(
+        title: 'Status sinkronisasi',
+        subtitle: 'Kasir tetap jalan tanpa internet.',
+        onClose: () => Navigator.of(context).pop(),
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!register.online)
+            const PaymentBanner(
+              tone: StatusTone.warning,
+              icon: Icons.cloud_off_outlined,
+              title: 'Mode lokal · sinkronisasi tertunda',
+              message: 'Penjualan baru tetap tersimpan di perangkat.',
+            )
+          else if (register.syncing)
+            const PaymentBanner(
+              tone: StatusTone.info,
+              icon: Icons.sync,
+              title: 'Menyinkronkan…',
+            )
+          else
+            PaymentBanner(
+              tone: pending == 0 ? StatusTone.success : StatusTone.warning,
+              icon: Icons.cloud_done_outlined,
+              title: pending == 0
+                  ? 'Semua penjualan tersinkron'
+                  : '$pending menunggu sinkron',
+            ),
+          SizedBox(height: theme.space(PaymentSpace.block)),
+          PaymentPropertyList(
+            items: [
+              PaymentPropertyListItem(
+                label: 'Koneksi',
+                valueText: register.online ? 'Online' : 'Offline',
+              ),
+              PaymentPropertyListItem(
+                label: 'Tersimpan di perangkat',
+                valueText: '$pending',
+              ),
+              PaymentPropertyListItem(
+                label: 'Tersinkron',
+                valueText: '$synced',
+              ),
+            ],
+          ),
+          if (connectivity is FakeConnectivity) ...[
+            SizedBox(height: theme.space(PaymentSpace.block)),
+            PaymentSwitch(
+              value: register.online,
+              onChanged: (v) => connectivity.value = v,
+              label: 'Koneksi internet (simulasi)',
+            ),
+          ],
+        ],
+      ),
+      footer: PaymentButton(
+        label: 'Sinkronkan sekarang',
+        onPressed: register.online && pending > 0 && !register.syncing
+            ? register.syncNow
+            : null,
+      ),
+    );
+  }
+}
