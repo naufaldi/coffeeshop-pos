@@ -3,9 +3,19 @@ import 'package:rakit_ui/rakit_ui.dart';
 
 import '../register/register_controller.dart';
 import '../services/fake_services.dart';
+import 'widgets.dart';
 
-Future<void> showSyncSheet(BuildContext context) =>
-    showPaymentSheet<void>(context: context, builder: (_) => const SyncSheet());
+/// A side panel on the tablet, so the register stays in view; a bottom
+/// sheet on the phone.
+Future<void> showSyncSheet(BuildContext context) => isTablet(context)
+    ? showPaymentSideSheet<void>(
+        context: context,
+        builder: (_) => const SyncSheet(),
+      )
+    : showPaymentSheet<void>(
+        context: context,
+        builder: (_) => const SyncSheet(),
+      );
 
 class SyncSheet extends StatelessWidget {
   const SyncSheet({super.key});

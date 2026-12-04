@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:rakit_ui/rakit_ui.dart';
 
 import '../register/register_controller.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 /// Guest-first entry: the register opens without the API or Clerk.
@@ -21,8 +22,8 @@ class LaunchScreen extends StatelessWidget {
     );
     // On a phone the one action that matters is pinned, so it is on the
     // first screen even at 200% text.
-    final pinned = !isWide(context);
-    return Scaffold(
+    final pinned = !isSplit(context);
+    final page = Scaffold(
       bottomNavigationBar: pinned
           ? SafeArea(
               child: Padding(
@@ -45,29 +46,34 @@ class LaunchScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(
-                        color: theme.accent,
-                        borderRadius: BorderRadius.circular(theme.radius),
-                      ),
-                      child: Icon(
-                        Icons.coffee,
-                        color: theme.onAccent,
-                        size: 32,
+                  if (pinned) ...[
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: Palette.ink,
+                          borderRadius: BorderRadius.circular(theme.radius),
+                        ),
+                        child: Icon(
+                          Icons.coffee,
+                          color: Palette.inkText,
+                          size: 32,
+                        ),
                       ),
                     ),
-                  ),
-                  SizedBox(height: theme.space(PaymentSpace.group)),
+                    SizedBox(height: theme.space(PaymentSpace.group)),
+                  ],
                   // The brand never breaks mid-word; at large text it
                   // shrinks to the line instead.
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: AlignmentDirectional.centerStart,
-                    child: Text('Coffeeshop', style: type.display),
+                    child: Text(
+                      pinned ? 'Coffeeshop' : 'Buka kasir',
+                      style: type.display,
+                    ),
                   ),
                   SizedBox(height: theme.space(PaymentSpace.inline)),
                   Text(
@@ -102,6 +108,82 @@ class LaunchScreen extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+    if (pinned) return page;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Expanded(flex: 5, child: _BrandPanel()),
+        Expanded(flex: 6, child: page),
+      ],
+    );
+  }
+}
+
+/// The tablet's left half: the shop's name large on espresso, so the first
+/// screen reads as a register, not a form.
+class _BrandPanel extends StatelessWidget {
+  const _BrandPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = PaymentTheme.of(context);
+    final type = PaymentType.of(context);
+    final pad = theme.space(PaymentSpace.major) * 1.5;
+    return Material(
+      color: Palette.ink,
+      child: SafeArea(
+        right: false,
+        child: Padding(
+          padding: EdgeInsets.all(pad),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: Palette.accent,
+                  borderRadius: theme.borderRadius,
+                ),
+                child: const Icon(
+                  Icons.coffee,
+                  color: Palette.inkText,
+                  size: 32,
+                ),
+              ),
+              const Spacer(),
+              // The brand never breaks mid-word; at large text it shrinks to
+              // the panel instead.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  'Coffeeshop',
+                  style: type.display.copyWith(
+                    color: Palette.inkText,
+                    fontSize: 56,
+                    height: 1.05,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -1.7,
+                  ),
+                ),
+              ),
+              SizedBox(height: theme.space(PaymentSpace.group)),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Text(
+                  'Kasir offline untuk kedai kopi. Catat penjualan tunai '
+                  'tanpa internet; struk tersinkron saat koneksi kembali.',
+                  style: type
+                      .bodyFor(context)
+                      .copyWith(color: Palette.inkMuted, fontSize: 17),
+                ),
+              ),
+            ],
           ),
         ),
       ),

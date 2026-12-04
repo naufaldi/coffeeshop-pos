@@ -6,6 +6,7 @@ import 'register/register_controller.dart';
 import 'services/services.dart';
 import 'ui/launch_screen.dart';
 import 'ui/register_shell.dart';
+import 'ui/theme.dart';
 
 class CoffeeshopApp extends StatefulWidget {
   const CoffeeshopApp({super.key, required this.services});
@@ -28,7 +29,6 @@ class _CoffeeshopAppState extends State<CoffeeshopApp> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF6F4E37));
     return RegisterScope(
       controller: controller,
       child: MaterialApp(
@@ -42,12 +42,7 @@ class _CoffeeshopAppState extends State<CoffeeshopApp> {
           GlobalCupertinoLocalizations.delegate,
         ],
         supportedLocales: const [Locale('id'), Locale('en')],
-        theme: ThemeData(
-          colorScheme: scheme,
-          extensions: [
-            PaymentTheme.fromColorScheme(scheme).copyWith(radius: 12),
-          ],
-        ),
+        theme: buildTheme(),
         home: const _Home(),
       ),
     );

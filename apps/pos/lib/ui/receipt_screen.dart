@@ -31,6 +31,62 @@ class ReceiptScreen extends StatelessWidget {
         ),
       );
     }
+    final tablet = isTablet(context);
+    final gutter = theme.space(
+      tablet ? PaymentSpace.section : PaymentSpace.group,
+    );
+    final receipt = PaymentReceipt(
+      data: PaymentReceiptData(
+        transactionId: sale.receiptNumber,
+        merchantName: 'Coffeeshop (demo)',
+        paidAt: sale.createdAt,
+        lines: [
+          for (final line in sale.lines)
+            QuoteLine(
+              label: '${line.quantity}× ${line.name}',
+              amount: Money.idr(line.totalIdr),
+            ),
+        ],
+        total: Money.idr(sale.totalIdr),
+        methodLabel: 'Tunai',
+      ),
+    );
+    final (tone, icon, title, message) = _syncCopy(
+      sale.syncState,
+      online: register.online,
+    );
+    final status = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StatusHeader(tone: tone, icon: icon, title: title),
+        SizedBox(height: theme.space(PaymentSpace.related)),
+        Text(message, style: PaymentType.of(context).bodyFor(context)),
+        if (sale.isExample) ...[
+          SizedBox(height: theme.space(PaymentSpace.related)),
+          const Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: PaymentBadge(tone: StatusTone.neutral, label: 'Contoh'),
+          ),
+        ],
+        SizedBox(height: gutter),
+        PaymentPropertyList(
+          items: [
+            PaymentPropertyListItem(
+              label: 'Uang diterima',
+              value: AmountText(Money.idr(sale.cashTenderedIdr)),
+            ),
+            PaymentPropertyListItem(
+              label: 'Kembalian',
+              emphasis: true,
+              value: AmountText(
+                Money.idr(sale.changeIdr),
+                variant: AmountTextVariant.large,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
     return Scaffold(
       appBar: AppBar(title: Text('Struk ${sale.receiptNumber}')),
       body: Column(
@@ -38,67 +94,35 @@ class ReceiptScreen extends StatelessWidget {
         children: [
           Expanded(
             child: ListView(
-              padding: EdgeInsets.all(theme.space(PaymentSpace.group)),
+              padding: EdgeInsets.all(gutter),
               children: [
                 Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 560),
+                    constraints: BoxConstraints(maxWidth: tablet ? 1040 : 560),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Wrap(
-                          spacing: theme.space(PaymentSpace.related),
-                          runSpacing: theme.space(PaymentSpace.inline),
-                          children: [
-                            SyncBadge(sale.syncState),
-                            if (sale.isExample)
-                              const PaymentBadge(
-                                tone: StatusTone.neutral,
-                                label: 'Contoh',
-                              ),
-                          ],
-                        ),
-                        SizedBox(height: theme.space(PaymentSpace.block)),
-                        PaymentReceipt(
-                          data: PaymentReceiptData(
-                            transactionId: sale.receiptNumber,
-                            merchantName: 'Coffeeshop (demo)',
-                            paidAt: sale.createdAt,
-                            lines: [
-                              for (final line in sale.lines)
-                                QuoteLine(
-                                  label: '${line.quantity}× ${line.name}',
-                                  amount: Money.idr(line.totalIdr),
-                                ),
-                            ],
-                            total: Money.idr(sale.totalIdr),
-                            methodLabel: 'Tunai',
+                        if (justSaved) ...[
+                          PaymentStepIndicator(
+                            steps: ['Pesanan', 'Bayar', 'Struk'],
+                            current: 2,
                           ),
-                        ),
-                        SizedBox(height: theme.space(PaymentSpace.group)),
-                        PaymentPropertyList(
-                          items: [
-                            PaymentPropertyListItem(
-                              label: 'Uang diterima',
-                              value: AmountText(
-                                Money.idr(sale.cashTenderedIdr),
-                              ),
-                            ),
-                            PaymentPropertyListItem(
-                              label: 'Kembalian',
-                              emphasis: true,
-                              value: AmountText(
-                                Money.idr(sale.changeIdr),
-                                variant: AmountTextVariant.total,
-                              ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: theme.space(PaymentSpace.group)),
-                        _SyncExplanation(
-                          sale.syncState,
-                          online: register.online,
-                        ),
+                          SizedBox(height: gutter),
+                        ],
+                        if (tablet)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(flex: 5, child: receipt),
+                              SizedBox(width: gutter),
+                              Expanded(flex: 4, child: status),
+                            ],
+                          )
+                        else ...[
+                          status,
+                          SizedBox(height: gutter),
+                          receipt,
+                        ],
                       ],
                     ),
                   ),
@@ -111,6 +135,7 @@ class ReceiptScreen extends StatelessWidget {
               action: PaymentButton(
                 key: const Key('new-sale'),
                 label: 'Transaksi baru',
+                size: tablet ? PaymentSize.large : PaymentSize.medium,
                 onPressed: () {
                   register.showSection(RegisterSection.menu);
                   Navigator.of(context).pop();
@@ -123,33 +148,29 @@ class ReceiptScreen extends StatelessWidget {
   }
 }
 
-class _SyncExplanation extends StatelessWidget {
-  const _SyncExplanation(this.state, {required this.online});
-
-  final SyncState state;
-  final bool online;
-
-  @override
-  Widget build(BuildContext context) => switch (state) {
-    SyncState.savedOnDevice => PaymentBanner(
-      tone: StatusTone.warning,
-      icon: Icons.phone_android,
-      title: 'Tersimpan di perangkat',
-      message: online
-          ? 'Penjualan ini sah dan menunggu giliran sinkron.'
-          : 'Penjualan ini sah. Akan disinkronkan otomatis saat online.',
-    ),
-    SyncState.syncing => const PaymentBanner(
-      tone: StatusTone.info,
-      icon: Icons.sync,
-      title: 'Menyinkronkan',
-      message: 'Dikirim dengan ID penjualan yang sama; tidak akan dobel.',
-    ),
-    SyncState.synced => const PaymentBanner(
-      tone: StatusTone.success,
-      icon: Icons.cloud_done_outlined,
-      title: 'Tersinkron',
-      message: 'Server sudah menerima penjualan ini.',
-    ),
-  };
-}
+/// Tone, icon, title and explanation of a sale's sync state.
+(StatusTone, IconData, String, String) _syncCopy(
+  SyncState state, {
+  required bool online,
+}) => switch (state) {
+  SyncState.savedOnDevice => (
+    StatusTone.warning,
+    Icons.phone_android,
+    'Tersimpan di perangkat',
+    online
+        ? 'Penjualan ini sah dan menunggu giliran sinkron.'
+        : 'Penjualan ini sah. Akan disinkronkan otomatis saat online.',
+  ),
+  SyncState.syncing => (
+    StatusTone.info,
+    Icons.sync,
+    'Menyinkronkan',
+    'Dikirim dengan ID penjualan yang sama; tidak akan dobel.',
+  ),
+  SyncState.synced => (
+    StatusTone.success,
+    Icons.cloud_done_outlined,
+    'Tersinkron',
+    'Server sudah menerima penjualan ini.',
+  ),
+};

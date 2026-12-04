@@ -4,7 +4,9 @@ Building the Coffeeshop register UI on Rakit UI 0.9.0 showed where the kit fits 
 
 ## Used from Rakit
 
-`PaymentButton`, `PaymentBanner`, `PaymentBadge`, `AmountText`, `Money` and `MoneyFormat`, `PaymentCurrencyField`, `PaymentActionBar`, `PaymentPropertyList`, `PaymentReceipt`, `PaymentRecordCard`, `PaymentSection`, `PaymentSwitch`, `PaymentIconButton`, `PaymentSheet` with `showPaymentSheet`, `showPaymentConfirmDialog`, `AdaptiveNavShell` (tablet sidebar), `StateMessage` and `PaymentTheme`.
+`PaymentButton`, `PaymentBanner`, `PaymentBadge`, `AmountText`, `Money` and `MoneyFormat`, `PaymentCurrencyField`, `PaymentActionBar`, `PaymentPropertyList`, `PaymentReceipt`, `PaymentRecordCard`, `PaymentSection`, `PaymentSwitch`, `PaymentIconButton`, `PaymentSheet` with `showPaymentSheet` and `showPaymentSideSheet` (tablet), `showPaymentConfirmDialog`, `AdaptiveNavShell` with `sidebarHeader` (tablet sidebar), `PaymentTabs` (menu categories), `PaymentSummary` and `PaymentQuote` (checkout), `PaymentStepIndicator` (checkout and receipt), `StatusHeader` (receipt sync state), `PaymentMotion` (curves, durations, `fadeRise`, `fadeScale`, `fullWidthSwap`), `StateMessage`, `PaymentType` and `PaymentTheme`.
+
+The app's look lives in `apps/pos/lib/ui/theme.dart`: the palette is set through `PaymentTheme.copyWith` and the font through `ThemeData.fontFamily`, which every Rakit role inherits.
 
 ## Gaps
 
@@ -15,7 +17,7 @@ Building the Coffeeshop register UI on Rakit UI 0.9.0 showed where the kit fits 
 | No status for local versus synced records; `TransactionRecord` only carries `PaymentStatus` | `SyncBadge` on `PaymentBadge` | A sync or upload state vocabulary (saved on device, syncing, synced, needs attention) |
 | No compact connection or sync indicator for an app bar | `SyncStatusButton` | An app-bar status chip that opens a details sheet |
 | `AdaptiveNavShell` puts phone navigation in a drawer | Material `NavigationBar` on phones | A bottom-navigation mode for the narrow layout |
-| No single-select filter chips; `PaymentChip` is for applied filters | Material `ChoiceChip` | Selectable category chips |
+| No single-select filter chips; `PaymentChip` is for applied filters | `PaymentTabs` since the tablet redesign | Selectable category chips, for filters that are not views |
 | No quick-amount tender buttons, and `PaymentCurrencyField` has no controller, so a quick amount resets the field through a new key | `PaymentButton` row and a keyed field | Preset amount chips, and a controller or value on `PaymentCurrencyField` |
 | `PaymentReceipt` always says **Pembayaran berhasil**, with no cash tendered or change rows and no status slot | Extra `PaymentPropertyList` and banner below the receipt | Optional title, extra rows and a status slot for cash receipts |
 | `PaymentEmptyMessage` is data, not a widget, and there is no standalone empty-state widget for a panel | `StateMessage` | Document `StateMessage` as the empty-state widget, or make `PaymentEmptyMessage` render |
@@ -23,3 +25,26 @@ Building the Coffeeshop register UI on Rakit UI 0.9.0 showed where the kit fits 
 | `PaymentRecordCard.onOpen` covers only the title block, so tapping the amount or footer does nothing; at large text the stacked amount leaves a dead band in the middle of the card | An outer `GestureDetector` on the history cards, with Rakit's `onOpen` kept for focus and TalkBack | Make the whole card the open target |
 | `AdaptiveNavShell` has no rail for short landscape phones | Material `NavigationRail` when the phone is in landscape | A rail mode for compact-height layouts |
 | No compact label for status chips on narrow app bars | A short visible label with the full text as the spoken label | A short label next to the full semantic label |
+
+## Found in the tablet redesign
+
+Restyling the register for a counter tablet (color, layout, type, motion) used more of the kit and hit these. None is fixed in Rakit here; each says what the app needed and what it did instead.
+
+| Problem | What the app needed | What the app did instead | Suggested Rakit change |
+| --- | --- | --- | --- |
+| `PaymentType` has fixed sizes (15 sp labels, 17 sp titles) and no scale or density | Larger product names, panel titles and prices read from arm's length on a tablet | App-owned `PosText` styles in `theme.dart` for product names and panel titles; Rakit text keeps its phone sizes, so the ticket, summary and receipt rows stay 15 sp on the tablet | A type scale or a `PaymentDensity.comfortable` / `large` on `PaymentTheme` that every role follows |
+| `PaymentSection` title, `PaymentReceipt` title and the action-bar total have no style hook | One heading size across a two-column screen | Used `PaymentSection` for both checkout panels so they match each other, but they cannot match the app's 22 sp panel titles elsewhere | Let section titles follow the type scale above, or take a `titleStyle` |
+| `AmountText.style` accepts color and decoration only | A 17 sp price on a phone tile, between `row` (15) and `large` (20) | `AmountTextVariant.large` on tablet tiles, `row` on phones | A size between row and large, or honour `fontSize` |
+| `AdaptiveNavShell` always draws a full-width `AppBar` above the sidebar | The brand at the top-left of a full-height sidebar | Brand in `sidebarHeader` under the app bar, and the app bar title changed to the section name (`Kasir`) so it does not repeat the brand | An option to put the title and actions inside the body column, so the sidebar runs full height |
+| `AdaptiveNavShell` ties the sidebar and the content split to one breakpoint | A tablet held upright (800 dp) should keep the bottom bar but still show the menu beside the order | App-side `isSplit` (720 dp) for the menu and ticket, separate from the 840 dp sidebar breakpoint | Document that pattern, or expose the shell's current mode to the body |
+| No product or catalog tile (still) | Category tint, price, count badge, press feedback | `ProductTile` with `_Pressable` (0.97 scale on `PaymentMotion.press`) and `_CountBadge` (`PaymentMotion.fadeScale`) | A selectable product card with a media slot, count and built-in press feedback |
+| No press feedback on non-button surfaces | Tiles that confirm a tap | A local `Listener` + `AnimatedScale` using Rakit's `pressedScale` value and `press` duration | Export the kit's internal press wrapper (`PaymentPressable`) |
+| No enter animation for a list item that appears | New order lines that rise in once | `EnterRise` in `widgets.dart`: an `AnimationController` driving `PaymentMotion.fadeRise` | A `PaymentMotion.enterOnce` widget, or animated insertion in `PaymentList` |
+| No page transition from Rakit | Screen pushes that match the kit's 8 dp fade-rise | A `PageTransitionsBuilder` in `theme.dart` around `PaymentMotion.fadeRise` (220 ms in, 150 ms back, none under reduced motion) | Ship `PaymentPageTransitionsBuilder` |
+| `PaymentQuote` requires `expiresAt` and an `id` | A cash cart summary that never expires | `expiresAt: DateTime(9999)` and `id: 'cart'` | Make `expiresAt` optional, or add a lightweight `PaymentSummary.lines` constructor |
+| `PaymentSummary` always shows the 32 sp display total above the lines at normal text | A compact recap next to the tender panel; the action bar already shows the total | Kept it, so the total appears twice on checkout | A flag to hide the headline total |
+| `PaymentReceipt` still hard-codes **Pembayaran berhasil** in a green status band | Its own status (saved on device, syncing, synced) | A `StatusHeader` beside the receipt on tablets and above it on phones, so a tablet receipt shows two status bands | Optional title and tone, or a status slot (also listed above) |
+| `PaymentStepIndicator` can't be `const` (its assert reads `steps.length`) | `const` step lists for the analyzer | Non-const instances | Move the check out of the const constructor's initializer |
+| `StateMessage` lays the icon beside the text and aligns to the start | A centred empty state in the order ticket | Kept it centred in the panel as a block; the text stays start-aligned | A centred, stacked layout option for panel empty states |
+| Quick-amount buttons: `PaymentButtonGroup` allows one primary and stacks the emphasized one first when it overflows | A row of tender amounts with one selected | A `Wrap` of `PaymentButton`s, primary for the selected amount; on a 360 dp phone the third amount wraps to a second row | A segmented single-select control, or a selectable amount chip |
+| No `PaymentTheme` field for the page canvas | A canvas darker than the card surface | `ThemeData.scaffoldBackgroundColor` and app-bar colors set outside Rakit | A `canvas` token, so kit sheets and panels can contrast with it |

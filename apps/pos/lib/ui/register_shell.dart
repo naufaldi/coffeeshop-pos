@@ -5,6 +5,7 @@ import '../register/register_controller.dart';
 import 'demo_screen.dart';
 import 'history_screen.dart';
 import 'menu_screen.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 const _destinations = [
@@ -36,7 +37,8 @@ class RegisterShell extends StatelessWidget {
       RegisterSection.demo => const DemoScreen(),
     };
     final title = Text(switch (register.section) {
-      RegisterSection.menu => 'Coffeeshop',
+      // The tablet sidebar already carries the brand.
+      RegisterSection.menu => isWide(context) ? 'Kasir' : 'Coffeeshop',
       RegisterSection.history => 'Riwayat',
       RegisterSection.demo => 'Demo',
     });
@@ -44,7 +46,8 @@ class RegisterShell extends StatelessWidget {
       return AdaptiveNavShell(
         title: title,
         breakpoint: wideBreakpoint,
-        sidebarWidth: 240,
+        sidebarWidth: 264,
+        sidebarHeader: const _Brand(),
         selectedId: register.section.name,
         onSelected: (item) =>
             register.showSection(RegisterSection.values.byName(item.id)),
@@ -110,6 +113,52 @@ class RegisterShell extends StatelessWidget {
               selectedIcon: Icon(selected),
               label: label,
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The shop's mark at the top of the tablet sidebar.
+class _Brand extends StatelessWidget {
+  const _Brand();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = PaymentTheme.of(context);
+    final type = PaymentType.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        theme.space(PaymentSpace.group),
+        theme.space(PaymentSpace.block),
+        theme.space(PaymentSpace.group),
+        theme.space(PaymentSpace.group),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: Palette.ink,
+              borderRadius: theme.controlBorderRadius,
+            ),
+            child: const Icon(Icons.coffee, color: Palette.inkText),
+          ),
+          SizedBox(width: theme.space(PaymentSpace.block)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // The name never breaks mid-word; at large text it shrinks.
+                const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Coffeeshop', style: PosText.brand),
+                ),
+                Text('Kasir · mode tamu', style: type.caption),
+              ],
+            ),
+          ),
         ],
       ),
     );
