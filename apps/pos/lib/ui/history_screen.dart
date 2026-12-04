@@ -8,6 +8,10 @@ import 'widgets.dart';
 class HistoryScreen extends StatelessWidget {
   const HistoryScreen({super.key});
 
+  void _open(BuildContext context, String saleId) => Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => ReceiptScreen(saleId: saleId)),
+  );
+
   @override
   Widget build(BuildContext context) {
     final register = RegisterScope.of(context);
@@ -42,34 +46,37 @@ class HistoryScreen extends StatelessWidget {
                 ),
                 SizedBox(height: gap),
                 for (final sale in register.sales) ...[
-                  PaymentRecordCard(
-                    key: Key('sale-${sale.receiptNumber}'),
-                    title: Text(sale.receiptNumber),
-                    leading: const Icon(Icons.receipt_long_outlined),
-                    metadata: Text(
-                      '${l10n.formatDateTime(sale.createdAt)} · ${sale.itemCount} item · Tunai',
-                    ),
-                    trailing: AmountText(
-                      Money.idr(sale.totalIdr),
-                      variant: AmountTextVariant.total,
-                    ),
-                    hugTrailing: true,
-                    footer: Wrap(
-                      spacing: theme.space(PaymentSpace.related),
-                      runSpacing: theme.space(PaymentSpace.inline),
-                      children: [
-                        SyncBadge(sale.syncState),
-                        if (sale.isExample)
-                          const PaymentBadge(
-                            tone: StatusTone.neutral,
-                            label: 'Contoh',
-                          ),
-                      ],
-                    ),
-                    onOpen: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => ReceiptScreen(saleId: sale.id),
+                  // Rakit's card opens only from its title block; the amount
+                  // and footer should open the receipt too.
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: () => _open(context, sale.id),
+                    child: PaymentRecordCard(
+                      key: Key('sale-${sale.receiptNumber}'),
+                      title: Text(sale.receiptNumber),
+                      leading: const Icon(Icons.receipt_long_outlined),
+                      metadata: Text(
+                        '${l10n.formatDateTime(sale.createdAt)} · ${sale.itemCount} item · Tunai',
                       ),
+                      trailing: AmountText(
+                        Money.idr(sale.totalIdr),
+                        variant: AmountTextVariant.total,
+                      ),
+                      hugTrailing: true,
+                      footer: Wrap(
+                        spacing: theme.space(PaymentSpace.related),
+                        runSpacing: theme.space(PaymentSpace.inline),
+                        children: [
+                          SyncBadge(sale.syncState),
+                          if (sale.isExample)
+                            const PaymentBadge(
+                              tone: StatusTone.neutral,
+                              label: 'Contoh',
+                            ),
+                        ],
+                      ),
+                      onOpen: () => _open(context, sale.id),
                     ),
                   ),
                   SizedBox(height: theme.space(PaymentSpace.related)),

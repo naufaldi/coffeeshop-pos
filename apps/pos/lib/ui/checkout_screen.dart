@@ -19,6 +19,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   /// Bumped when a quick amount is chosen, so the field shows it.
   int fieldGeneration = 0;
 
+  /// Just below the cash field. Kept on screen above the keyboard so the
+  /// shortfall message under the field is never hidden (200% text).
+  final _belowField = GlobalKey();
+
+  void _revealShortfall() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final target = _belowField.currentContext;
+    if (target == null || !target.mounted) return;
+    Scrollable.ensureVisible(
+      target,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+  });
+
   void pick(int amount) => setState(() {
     cash = amount;
     fieldGeneration++;
@@ -42,6 +55,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final type = PaymentType.of(context);
     final total = register.cartTotalIdr;
     final short = cash != null && cash! < total;
+    if (short && MediaQuery.viewInsetsOf(context).bottom > 0) {
+      _revealShortfall();
+    }
     final quick = <int>{
       total,
       for (final note in const [20000, 50000, 100000])
@@ -113,7 +129,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           onChanged: (result) =>
                               setState(() => cash = result.money?.minorUnits),
                         ),
-                        SizedBox(height: theme.space(PaymentSpace.group)),
+                        SizedBox(
+                          key: _belowField,
+                          height: theme.space(PaymentSpace.group),
+                        ),
                         if (cash != null && !short)
                           PaymentPropertyList(
                             items: [
@@ -155,16 +174,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ],
             ),
           ),
-          PaymentActionBar(
-            total: Money.idr(total),
-            action: PaymentButton(
-              key: const Key('save-sale'),
-              label: 'Simpan penjualan',
-              onPressed: cash == null || short || total == 0
-                  ? null
-                  : () => save(register),
+          // While the keyboard is up the amount, its error and the change
+          // need the room; Done closes it and brings the save action back.
+          if (MediaQuery.viewInsetsOf(context).bottom == 0)
+            PaymentActionBar(
+              total: Money.idr(total),
+              action: PaymentButton(
+                key: const Key('save-sale'),
+                label: 'Simpan penjualan',
+                onPressed: cash == null || short || total == 0
+                    ? null
+                    : () => save(register),
+              ),
             ),
-          ),
         ],
       ),
     );

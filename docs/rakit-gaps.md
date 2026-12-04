@@ -20,3 +20,6 @@ Building the Coffeeshop register UI on Rakit UI 0.9.0 showed where the kit fits 
 | `PaymentReceipt` always says **Pembayaran berhasil**, with no cash tendered or change rows and no status slot | Extra `PaymentPropertyList` and banner below the receipt | Optional title, extra rows and a status slot for cash receipts |
 | `PaymentEmptyMessage` is data, not a widget, and there is no standalone empty-state widget for a panel | `StateMessage` | Document `StateMessage` as the empty-state widget, or make `PaymentEmptyMessage` render |
 | The `tabular` text extension and `ViewFooter` are not exported | `PaymentType.tabular(style)` and a plain sheet footer | Export them, or document the public alternatives |
+| `PaymentRecordCard.onOpen` covers only the title block, so tapping the amount or footer does nothing; at large text the stacked amount leaves a dead band in the middle of the card | An outer `GestureDetector` on the history cards, with Rakit's `onOpen` kept for focus and TalkBack | Make the whole card the open target |
+| `AdaptiveNavShell` has no rail for short landscape phones | Material `NavigationRail` when the phone is in landscape | A rail mode for compact-height layouts |
+| No compact label for status chips on narrow app bars | A short visible label with the full text as the spoken label | A short label next to the full semantic label |

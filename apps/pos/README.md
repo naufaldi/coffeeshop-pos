@@ -24,6 +24,8 @@ Try this flow:
 5. **Riwayat** lists it with the example receipts. Tap the status badge, or open **Demo**, and switch **Koneksi internet** on: the sale moves to **Menyinkronkan**, then **Tersinkron**.
 6. **Demo** also has **Gagalkan penyimpanan berikutnya** (the cart stays when a save fails) and **Reset demo**.
 
+Rotate the emulator mid-order: the cart stays. Landscape phones get a side rail instead of the bottom bar. For 200% text, set the font scale with `adb shell settings put system font_scale 2.0` (reset with `1.0`).
+
 ## Layout
 
 | Path | What it holds |
@@ -43,4 +45,9 @@ flutter test
 flutter drive --driver=test_driver/integration_driver.dart \
   --target=integration_test/flow_screenshots_test.dart \
   --dart-define=CAPTURE_DEVICE=phone -d <serial>
+# Optional: --dart-define=PACE_MS=1200 slows steps for a screen recording;
+# --dart-define=ROTATE=true prints ROTATE_NOW and waits for the host to rotate
+# the device (adb shell cmd window user-rotation lock 1), then checks the cart.
 ```
+
+`test/layout_test.dart` runs the flow at phone 200%, phone landscape (100% and 200%), tablet landscape 200% and tablet portrait, and fails on overflow or a tap that misses its target.

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:rakit_ui/rakit_ui.dart';
 
 import '../register/register_controller.dart';
+import 'widgets.dart';
 
 /// Guest-first entry: the register opens without the API or Clerk.
 class LaunchScreen extends StatelessWidget {
@@ -12,7 +13,29 @@ class LaunchScreen extends StatelessWidget {
     final register = RegisterScope.of(context);
     final theme = PaymentTheme.of(context);
     final type = PaymentType.of(context);
+    final start = PaymentButton(
+      key: const Key('start-guest'),
+      label: 'Coba Coffeeshop',
+      size: PaymentSize.large,
+      onPressed: register.enterAsGuest,
+    );
+    // On a phone the one action that matters is pinned, so it is on the
+    // first screen even at 200% text.
+    final pinned = !isWide(context);
     return Scaffold(
+      bottomNavigationBar: pinned
+          ? SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  theme.space(PaymentSpace.group),
+                  theme.space(PaymentSpace.related),
+                  theme.space(PaymentSpace.group),
+                  theme.space(PaymentSpace.block),
+                ),
+                child: start,
+              ),
+            )
+          : null,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -39,7 +62,13 @@ class LaunchScreen extends StatelessWidget {
                     ),
                   ),
                   SizedBox(height: theme.space(PaymentSpace.group)),
-                  Text('Coffeeshop', style: type.display),
+                  // The brand never breaks mid-word; at large text it
+                  // shrinks to the line instead.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text('Coffeeshop', style: type.display),
+                  ),
                   SizedBox(height: theme.space(PaymentSpace.inline)),
                   Text(
                     'Kasir offline untuk kedai kopi fiktif. Semua menu, '
@@ -56,13 +85,10 @@ class LaunchScreen extends StatelessWidget {
                         'disinkronkan saat koneksi kembali.',
                   ),
                   SizedBox(height: theme.space(PaymentSpace.section)),
-                  PaymentButton(
-                    key: const Key('start-guest'),
-                    label: 'Coba Coffeeshop',
-                    size: PaymentSize.large,
-                    onPressed: register.enterAsGuest,
-                  ),
-                  SizedBox(height: theme.space(PaymentSpace.related)),
+                  if (!pinned) ...[
+                    start,
+                    SizedBox(height: theme.space(PaymentSpace.related)),
+                  ],
                   const PaymentButton(
                     label: 'Masuk dengan Clerk',
                     variant: PaymentButtonVariant.secondary,

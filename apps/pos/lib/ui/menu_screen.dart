@@ -62,6 +62,15 @@ class _Catalog extends StatelessWidget {
     final register = RegisterScope.of(context);
     final theme = PaymentTheme.of(context);
     final gap = theme.space(PaymentSpace.block);
+    // How much the tile's 16 sp text grows. Android scales large sizes less
+    // than small ones, so scale a real font size, not the tile dimensions.
+    final k = MediaQuery.textScalerOf(context).scale(16) / 16;
+    // Row tiles when height is short or text is large: a tall tile would
+    // show barely one item per screen.
+    final largeText = k >= 1.5;
+    final compact = isShort(context) || largeText;
+    // Large text gets two lines, so "Roti Bakar Cokelat" is never cut.
+    final nameLines = largeText ? 2 : 1;
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -88,15 +97,22 @@ class _Catalog extends StatelessWidget {
         SliverPadding(
           padding: EdgeInsets.all(gap),
           sliver: SliverGrid(
+            // Tiles grow with the text: wider (fewer columns) and taller, so
+            // two-line names and the price fit at 200%. A phone on its side
+            // gets short row tiles instead.
             gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 220,
-              mainAxisExtent: 128,
+              maxCrossAxisExtent: compact
+                  ? (260 * k).clamp(260, 520)
+                  : (220 * k).clamp(220, 420),
+              mainAxisExtent: compact
+                  ? 2 * gap + ((24 + 20.0 * nameLines) * k).clamp(36, 1000)
+                  : 76 + 64 * k,
               crossAxisSpacing: gap,
               mainAxisSpacing: gap,
             ),
             delegate: SliverChildListDelegate([
               for (final item in register.visibleCatalog)
-                ProductTile(item: item),
+                ProductTile(item: item, compact: compact, nameLines: nameLines),
             ]),
           ),
         ),

@@ -77,15 +77,15 @@ void main() {
     await tester.tap(find.text('Riwayat'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('sale-CS-0001')), findsOneWidget);
-    expect(find.text('Offline · 1 tertunda'), findsOneWidget);
+    expect(find.text('Offline · 1'), findsOneWidget);
 
     // Reconnect: the queued sale uploads once and is marked synced.
     (services.connectivity as FakeConnectivity).value = true;
     await tester.pump();
-    expect(find.text('Menyinkronkan'), findsWidgets);
+    expect(find.text('Sinkron…'), findsOneWidget);
     await tester.pump(_syncLatency);
     await tester.pumpAndSettle();
-    expect(find.text('Online · tersinkron'), findsOneWidget);
+    expect(find.text('Online'), findsOneWidget);
     expect((services.sync as FakeSyncGateway).accepted, hasLength(1));
     expect(find.byKey(const Key('sale-CS-0001')), findsOneWidget);
   });

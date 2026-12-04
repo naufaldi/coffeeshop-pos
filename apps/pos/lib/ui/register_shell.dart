@@ -37,8 +37,8 @@ class RegisterShell extends StatelessWidget {
     };
     final title = Text(switch (register.section) {
       RegisterSection.menu => 'Coffeeshop',
-      RegisterSection.history => 'Riwayat penjualan',
-      RegisterSection.demo => 'Pengaturan demo',
+      RegisterSection.history => 'Riwayat',
+      RegisterSection.demo => 'Demo',
     });
     if (isWide(context)) {
       return AdaptiveNavShell(
@@ -63,6 +63,37 @@ class RegisterShell extends StatelessWidget {
         ],
         actions: const [SyncStatusButton()],
         body: body,
+      );
+    }
+    // A phone on its side has little height: the rail moves navigation to
+    // the side so the menu keeps the vertical space.
+    if (isShort(context)) {
+      return Scaffold(
+        appBar: AppBar(title: title, actions: const [SyncStatusButton()]),
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Row(
+            children: [
+              NavigationRail(
+                selectedIndex: register.section.index,
+                labelType: NavigationRailLabelType.all,
+                onDestinationSelected: (i) =>
+                    register.showSection(RegisterSection.values[i]),
+                destinations: [
+                  for (final (_, label, icon, selected) in _destinations)
+                    NavigationRailDestination(
+                      icon: Icon(icon),
+                      selectedIcon: Icon(selected),
+                      label: Text(label),
+                    ),
+                ],
+              ),
+              const VerticalDivider(width: 1),
+              Expanded(child: body),
+            ],
+          ),
+        ),
       );
     }
     return Scaffold(
