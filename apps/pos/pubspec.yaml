@@ -11,7 +11,11 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  rakit_ui: 0.9.0
+  # 0.10.0 is tagged but not on pub.dev yet; pin the release tag.
+  rakit_ui:
+    git:
+      url: https://github.com/naufaldi/flutter_ui_payment.git
+      ref: v0.10.0
 
 dev_dependencies:
   flutter_test:

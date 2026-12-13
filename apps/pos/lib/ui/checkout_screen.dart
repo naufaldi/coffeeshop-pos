@@ -3,6 +3,7 @@ import 'package:rakit_ui/rakit_ui.dart';
 
 import '../register/register_controller.dart';
 import 'receipt_screen.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 /// Cash tender: amount received, change, then a local save.
@@ -58,16 +59,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     if (short && MediaQuery.viewInsetsOf(context).bottom > 0) {
       _revealShortfall();
     }
-    final quick = <int>{
-      total,
+    final options = [
+      PaymentAmountOption(Money.idr(total), label: 'Uang pas'),
       for (final note in const [20000, 50000, 100000])
-        if (note > total) note,
-    }.take(4);
+        if (note > total) PaymentAmountOption(Money.idr(note)),
+    ].take(4).toList();
+    final picked = cash == null || fieldGeneration == 0
+        ? null
+        : options.where((o) => o.amount.minorUnits == cash).firstOrNull;
     final tablet = isTablet(context);
     final summary = PaymentSummary(
       title: 'Pesanan',
+      // The action bar already shows the total.
+      showHeadline: false,
       quote: PaymentQuote(
-        id: 'cart',
         revision: register.cartCount,
         lines: [
           for (final line in register.cartLines)
@@ -77,8 +82,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
         ],
         total: Money.idr(total),
-        // A cash cart has no price expiry; Rakit's quote requires one.
-        expiresAt: DateTime(9999),
       ),
     );
     final tender = PaymentSection(
@@ -86,22 +89,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: theme.space(PaymentSpace.related),
-            runSpacing: theme.space(PaymentSpace.related),
-            children: [
-              for (final amount in quick)
-                PaymentButton(
-                  key: Key('cash-$amount'),
-                  label: amount == total ? 'Uang pas' : rupiah(amount),
-                  size: tablet ? PaymentSize.large : PaymentSize.medium,
-                  variant: cash == amount
-                      ? PaymentButtonVariant.primary
-                      : PaymentButtonVariant.secondary,
-                  width: PaymentWidth.hug,
-                  onPressed: () => pick(amount),
-                ),
-            ],
+          PaymentAmountChoice(
+            key: const Key('cash-amounts'),
+            options: options,
+            selected: picked,
+            onSelected: (option) => pick(option.amount.minorUnits),
           ),
           SizedBox(height: theme.space(PaymentSpace.group)),
           PaymentCurrencyField(
@@ -179,7 +171,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        PaymentStepIndicator(
+                        const PaymentStepIndicator(
                           steps: ['Pesanan', 'Bayar', 'Struk'],
                           current: 1,
                         ),
@@ -237,11 +229,7 @@ class _Card extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = PaymentTheme.of(context);
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.surface,
-        borderRadius: theme.borderRadius,
-        border: Border.all(color: theme.outline),
-      ),
+      decoration: cardDecoration(theme),
       child: Padding(
         padding: EdgeInsets.all(theme.space(PaymentSpace.section)),
         child: child,

@@ -137,7 +137,13 @@ void main() {
     await shot(tester, '05_checkout_short_cash');
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('cash-50000')));
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byKey(const Key('cash-amounts')),
+        matching: find.text('Rp50.000'),
+      ),
+    );
     await shot(tester, '06_checkout_change');
 
     await tap(tester, find.byKey(const Key('save-sale')));

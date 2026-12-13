@@ -1,6 +1,43 @@
 # Rakit UI gaps found while building the register
 
-Building the Coffeeshop register UI on Rakit UI 0.9.0 showed where the kit fits a point-of-sale app and where the app had to fill in. Each gap below is built locally in `apps/pos/lib/ui/widgets.dart` on Rakit tokens, and is a candidate for an issue on [flutter_ui_payment](https://github.com/naufaldi/flutter_ui_payment).
+Building the Coffeeshop register UI on Rakit UI showed where the kit fits a point-of-sale app and where the app had to fill in. The app is on Rakit 0.10.0 now; [the first section](#on-rakit-0100-espresso-redesign) is the current state. The older tables below record what 0.9.0 lacked, and most of those rows are fixed in 0.10.0. Local pieces live in `apps/pos/lib/ui/widgets.dart` on Rakit tokens.
+
+## On Rakit 0.10.0 (espresso redesign)
+
+The espresso and black redesign (`DESIGN.md`) moved the app to Rakit 0.10.0 and replaced local widgets with the kit's:
+
+| Was local | Now from Rakit |
+| --- | --- |
+| `ProductTile`, `_Pressable`, `_CountBadge` | `PaymentProductTile` |
+| `QuantityStepper` | `PaymentQuantityStepper` with `onRemove` |
+| `SyncBadge` on `PaymentBadge` | `PaymentSyncBadge` (the app's `SyncBadge` only maps the state) |
+| Quick-amount `Wrap` of buttons | `PaymentAmountChoice` |
+| `EnterRise` | `PaymentEnterOnce` |
+| `_RakitPageTransitions` | `PaymentPageTransitionsBuilder` |
+| `scaffoldBackgroundColor` only | `PaymentTheme.canvas` too |
+| App-only `PosText.productName` | `PaymentTheme.typeScale` (1.15 on tablets) |
+| Brand under a full-width app bar | `AdaptiveNavShell(appBarPlacement: content, splitBreakpoint:)` |
+| `PaymentQuote(id: 'cart', expiresAt: DateTime(9999))` | `PaymentQuote` without either |
+| Total shown twice at checkout | `PaymentSummary(showHeadline: false)` |
+| Two status bands on a receipt | `PaymentReceipt(showStatus: false)` |
+| Start-aligned empty order | `StateMessage(layout: stacked)` |
+
+Problems hit on 0.10.0. None is fixed in Rakit here.
+
+| Problem | What the app needed | What the app did instead | Suggested Rakit change |
+| --- | --- | --- | --- |
+| 0.10.0 is tagged but pub.dev still serves 0.9.0 | The release that has the POS widgets | `rakit_ui` as a git dependency on tag `v0.10.0` | Publish 0.10.0 to pub.dev |
+| `PaymentProductTile` media slot is a fixed 48 dp square | A large product photo on a grey tile, as in the references | Category glyph on a 48 dp grey block (`ProductArt`) | A `stacked` layout with a full-width media area, such as a `mediaAspectRatio` |
+| `PaymentProductTile` has no visible add control | The dark "+" button of the references | The whole tile adds one, with the count badge as feedback | An optional trailing add button |
+| `PaymentProductTile` draws its edge in `theme.border`, the 3:1 input edge | A hairline card edge, as on the order lines | Kept the heavier edge; lightening `border` would weaken input edges | Use `outline` for the resting edge (the selected ring already marks state), or take an edge color |
+| `PaymentProductTile` sizes to content but a grid needs a fixed row height | Rows that fit two name lines at any text size | The app recomputes the tile's height from Rakit's internal sizes (12 dp padding, 48 dp media, 15/20 label, 1 dp border) | Expose the tile's intrinsic height for a text scale, or a sliver grid that sizes rows to content |
+| Still no selectable chip with a count | Category chips with counts and one highlighted | `CategoryChip` in `widgets.dart` | A single-select chip with a count slot |
+| `PaymentAmountChoice` cells take no key | Tests that tap one amount | Tests find the cell's text inside the choice | Key each cell from its option, or document the text finder |
+| `PaymentSyncBadge` has no connection states | An app-bar chip for offline, online and pending count | `SyncStatusButton` on `PaymentBadge` | An app-bar status chip that opens a details sheet |
+| `typeScale` is a fixed theme value | 1.15 on tablets, 1 on phones and at large text | `MaterialApp.builder` swaps the theme extension by width and `PaymentType.isLarge` | A width-aware default, or document the builder pattern |
+| `AdaptiveNavShell` still puts phone navigation in a drawer | A bottom bar on phones | Material `NavigationBar` and `NavigationRail` | A bottom-navigation mode |
+
+## Found on 0.9.0
 
 ## Used from Rakit
 
@@ -8,7 +45,7 @@ Building the Coffeeshop register UI on Rakit UI 0.9.0 showed where the kit fits 
 
 The app's look lives in `apps/pos/lib/ui/theme.dart`: the palette is set through `PaymentTheme.copyWith` and the font through `ThemeData.fontFamily`, which every Rakit role inherits.
 
-## Gaps
+### Gaps
 
 | Gap | What the app did | Suggested Rakit addition |
 | --- | --- | --- |
@@ -26,7 +63,7 @@ The app's look lives in `apps/pos/lib/ui/theme.dart`: the palette is set through
 | `AdaptiveNavShell` has no rail for short landscape phones | Material `NavigationRail` when the phone is in landscape | A rail mode for compact-height layouts |
 | No compact label for status chips on narrow app bars | A short visible label with the full text as the spoken label | A short label next to the full semantic label |
 
-## Found in the tablet redesign
+### Found in the tablet redesign
 
 Restyling the register for a counter tablet (color, layout, type, motion) used more of the kit and hit these. None is fixed in Rakit here; each says what the app needed and what it did instead.
 

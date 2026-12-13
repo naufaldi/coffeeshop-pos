@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coffeeshop register · espresso and black (direction B)</title>
+<!-- A static mock of the tablet register at 1280×800 dp, built from the
+     tokens in DESIGN.md. Open it from the repo so the fonts resolve. -->
+<style>
+  @font-face { font-family: "Jakarta"; src: url("../../apps/pos/assets/fonts/PlusJakartaSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Jakarta"; src: url("../../apps/pos/assets/fonts/PlusJakartaSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Jakarta"; src: url("../../apps/pos/assets/fonts/PlusJakartaSans-Bold.ttf"); font-weight: 700; }
+  @font-face { font-family: "Jakarta"; src: url("../../apps/pos/assets/fonts/PlusJakartaSans-ExtraBold.ttf"); font-weight: 800; }
+
+  :root {
+    --canvas: oklch(0.962 0.004 75);
+    --surface: oklch(0.995 0.002 75);
+    --surface-muted: oklch(0.938 0.004 75);
+    --outline: oklch(0.902 0.005 75);
+    --border: oklch(0.64 0.008 65);
+    --ink: oklch(0.225 0.008 55);
+    --muted: oklch(0.49 0.01 60);
+    --action: oklch(0.235 0.01 55);
+    --on-action: oklch(0.985 0.003 75);
+    --chip: oklch(0.88 0.08 78);
+    --on-chip: oklch(0.33 0.06 65);
+    --warning: oklch(0.5 0.105 65);
+    --warning-tint: oklch(0.955 0.04 80);
+    --radius: 16px;
+    --control: 12px;
+    --card-shadow: 0 1px 2px rgb(31 27 24 / 0.04), 0 6px 16px -4px rgb(31 27 24 / 0.06);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html { -webkit-font-smoothing: antialiased; }
+  body { font-family: Jakarta, system-ui, sans-serif; color: var(--ink); background: #d9d6d2; font-synthesis: none; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .device { width: 1280px; height: 800px; margin: 0 auto; background: var(--canvas); display: grid; grid-template-columns: 248px 1px 1fr 396px; overflow: hidden; }
+  .divider { background: var(--outline); }
+
+  /* Sidebar */
+  .side { padding: 24px 12px; }
+  .brand { display: flex; gap: 12px; align-items: center; padding: 0 12px 24px; }
+  .mark { width: 40px; height: 40px; border-radius: var(--control); background: var(--action); display: grid; place-items: center; }
+  .brand b { font-size: 18px; line-height: 24px; font-weight: 800; letter-spacing: -0.2px; display: block; }
+  .brand span { font-size: 13px; color: var(--muted); }
+  .nav a { display: flex; gap: 12px; align-items: center; height: 48px; padding: 0 16px; border-radius: var(--control); color: var(--muted); font-size: 17px; text-decoration: none; }
+  .nav a.on { background: var(--surface-muted); color: var(--ink); font-weight: 600; }
+
+  /* Content */
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .bar { height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px 0 24px; }
+  .bar h1 { font-size: 18px; font-weight: 700; }
+  .pill { display: inline-flex; gap: 6px; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; font-size: 14px; font-weight: 600; }
+  .pill.warn { background: var(--warning-tint); color: var(--warning); }
+  .pill.neutral { background: var(--surface-muted); color: var(--muted); font-weight: 400; }
+  .menu { padding: 8px 24px 24px; overflow: hidden; }
+  .menu h2 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.3px; margin-bottom: 8px; }
+  .chips { display: flex; gap: 8px; margin-bottom: 16px; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; height: 40px; margin: 4px 0; padding: 0 8px 0 12px; border: 1px solid var(--outline); border-radius: var(--control); color: var(--muted); font-size: 17px; }
+  .chip i { font-style: normal; min-width: 24px; text-align: center; padding: 0 6px; border-radius: 6px; background: var(--surface-muted); font-size: 14px; font-weight: 600; }
+  .chip.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--card-shadow); }
+  .chip.on i { background: var(--chip); color: var(--on-chip); }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .tile { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; height: 140px; display: flex; flex-direction: column; }
+  .tile.on { outline: 2px solid var(--action); outline-offset: -2px; }
+  .art { width: 48px; height: 48px; border-radius: var(--control); background: var(--surface-muted); display: grid; place-items: center; margin-bottom: 12px; color: var(--muted); }
+  .tile b { font-weight: 400; font-size: 17px; line-height: 23px; }
+  .tile .price { font-weight: 700; font-size: 17px; line-height: 23px; margin-top: 4px; }
+  .count { position: absolute; top: 12px; right: 12px; min-width: 32px; height: 28px; padding: 0 10px; border-radius: 999px; background: var(--action); color: var(--on-action); display: grid; place-items: center; font-weight: 600; font-size: 17px; }
+
+  /* Order card */
+  .order { margin: 16px 16px 16px 0; background: var(--surface); border: 1px solid var(--outline); border-radius: var(--radius); box-shadow: var(--card-shadow); display: flex; flex-direction: column; overflow: hidden; }
+  .order header { display: flex; align-items: center; gap: 8px; padding: 16px; }
+  .order header h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+  .order header .clear { margin-left: auto; font-weight: 600; font-size: 15px; padding: 12px 8px; }
+  .lines { padding: 4px 16px; display: grid; gap: 8px; }
+  .line { display: flex; gap: 12px; border: 1px solid var(--outline); border-radius: var(--control); padding: 8px; }
+  .line .art { width: 64px; height: 64px; margin: 0; flex: none; }
+  .line .body { flex: 1; padding-top: 4px; }
+  .line b { font-weight: 600; font-size: 17px; line-height: 23px; display: block; }
+  .line small { color: var(--muted); font-size: 15px; }
+  .line .row { display: flex; align-items: center; justify-content: space-between; }
+  .line .total { font-weight: 700; font-size: 20px; }
+  .stepper { display: flex; align-items: center; }
+  .stepper span { width: 48px; height: 48px; display: grid; place-items: center; color: var(--muted); }
+  .stepper span.plus { color: var(--ink); }
+  .stepper em { font-style: normal; font-weight: 600; font-size: 17px; min-width: 32px; text-align: center; }
+  .sums { padding: 16px; display: grid; gap: 12px; color: var(--muted); font-size: 17px; }
+  .sums div { display: flex; justify-content: space-between; }
+  .sums div span:last-child { color: var(--ink); }
+  .pay { margin-top: auto; border-top: 1px solid var(--outline); padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; }
+  .pay small { color: var(--muted); font-size: 15px; display: block; }
+  .pay strong { font-size: 26px; font-weight: 700; }
+  .btn { background: var(--action); color: var(--on-action); border-radius: var(--control); height: 56px; padding: 0 24px; display: grid; place-items: center; font-weight: 600; font-size: 18px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="cup" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4 8h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 9h1.5a2.5 2.5 0 0 1 0 5H16M4 21h14"/></symbol>
+  <symbol id="glass" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M5 4h14l-1.6 16H6.6zM5.6 9h12.8"/></symbol>
+  <symbol id="bread" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M3 16c0-5 4-9 9-9s9 4 9 9zM8 16l1-6M12 16V8M16 16l-1-6"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></symbol>
+</svg>
+<div class="device">
+  <aside class="side">
+    <div class="brand">
+      <div class="mark"><svg width="22" height="22" style="color:var(--on-action)"><use href="#cup"/></svg></div>
+      <div><b>Coffeeshop</b><span>Kasir · mode tamu</span></div>
+    </div>
+    <nav class="nav">
+      <a class="on">▤&nbsp; Kasir</a>
+      <a>☰&nbsp; Riwayat</a>
+      <a>⚙&nbsp; Demo</a>
+    </nav>
+  </aside>
+  <div class="divider"></div>
+  <main class="main">
+    <div class="bar"><h1>Kasir</h1><span class="pill warn">☁ Offline · 1 tertunda</span></div>
+    <section class="menu">
+      <h2>Menu</h2>
+      <div class="chips">
+        <span class="chip on">Semua <i class="num">10</i></span>
+        <span class="chip">Kopi <i class="num">4</i></span>
+        <span class="chip">Non-kopi <i class="num">3</i></span>
+        <span class="chip">Makanan <i class="num">3</i></span>
+      </div>
+      <div class="grid">
+        <div class="tile on"><div class="art"><svg width="22" height="22"><use href="#cup"/></svg></div><span class="count num">2</span><b>Es Kopi Susu</b><span class="price num">Rp18.000</span></div>
+        <div class="tile"><div class="art"><svg width="22" height="22"><use href="#cup"/></svg></div><b>Kopi Tubruk</b><span class="price num">Rp10.000</span></div>
+        <div class="tile on"><div class="art"><svg width="22" height="22"><use href="#cup"/></svg></div><span class="count num">1</span><b>Americano</b><span class="price num">Rp20.000</span></div>
+        <div class="tile"><div class="art"><svg width="22" height="22"><use href="#cup"/></svg></div><b>Cappuccino</b><span class="price num">Rp25.000</span></div>
+        <div class="tile"><div class="art"><svg width="22" height="22"><use href="#glass"/></svg></div><b>Es Teh Manis</b><span class="price num">Rp8.000</span></div>
+        <div class="tile"><div class="art"><svg width="22" height="22"><use href="#glass"/></svg></div><b>Matcha Latte</b><span class="price num">Rp24.000</span></div>
+        <div class="tile on"><div class="art"><svg width="22" height="22"><use href="#bread"/></svg></div><span class="count num">1</span><b>Roti Bakar Cokelat</b><span class="price num">Rp12.000</span></div>
+        <div class="tile"><div class="art"><svg width="22" height="22"><use href="#bread"/></svg></div><b>Roti Bakar Keju</b><span class="price num">Rp15.000</span></div>
+        <div class="tile"><div class="art"><svg width="22" height="22"><use href="#bread"/></svg></div><b>Pisang Goreng</b><span class="price num">Rp10.000</span></div>
+      </div>
+    </section>
+  </main>
+  <aside class="order">
+    <header><h2>Pesanan</h2><span class="pill neutral num">4 item</span><span class="clear">Kosongkan</span></header>
+    <div class="lines">
+      <div class="line"><div class="art"><svg width="28" height="28"><use href="#cup"/></svg></div><div class="body"><b>Es Kopi Susu</b><small class="num">2 × Rp18.000</small><div class="row"><span class="total num">Rp36.000</span><span class="stepper"><span>−</span><em class="num">2</em><span class="plus">+</span></span></div></div></div>
+      <div class="line"><div class="art"><svg width="28" height="28"><use href="#cup"/></svg></div><div class="body"><b>Americano</b><small class="num">1 × Rp20.000</small><div class="row"><span class="total num">Rp20.000</span><span class="stepper"><span><svg width="20" height="20"><use href="#trash"/></svg></span><em class="num">1</em><span class="plus">+</span></span></div></div></div>
+      <div class="line"><div class="art"><svg width="28" height="28"><use href="#bread"/></svg></div><div class="body"><b>Roti Bakar Cokelat</b><small class="num">1 × Rp12.000</small><div class="row"><span class="total num">Rp12.000</span><span class="stepper"><span><svg width="20" height="20"><use href="#trash"/></svg></span><em class="num">1</em><span class="plus">+</span></span></div></div></div>
+    </div>
+    <div class="sums"><div><span>Jumlah item</span><span class="num">4</span></div><div><span>Subtotal</span><span class="num">Rp68.000</span></div></div>
+    <div class="pay"><div><small>Total</small><strong class="num">Rp68.000</strong></div><span class="btn">Bayar tunai</span></div>
+  </aside>
+</div>
+</body>
+</html>

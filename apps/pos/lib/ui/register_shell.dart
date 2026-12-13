@@ -46,7 +46,11 @@ class RegisterShell extends StatelessWidget {
       return AdaptiveNavShell(
         title: title,
         breakpoint: wideBreakpoint,
-        sidebarWidth: 264,
+        splitBreakpoint: splitBreakpoint,
+        // The sidebar runs full height with the brand on top; the bar with
+        // the section name and sync status sits over the content only.
+        appBarPlacement: AdaptiveNavAppBarPlacement.content,
+        sidebarWidth: 248,
         sidebarHeader: const _Brand(),
         selectedId: register.section.name,
         onSelected: (item) =>
@@ -137,13 +141,13 @@ class _Brand extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: Palette.ink,
+              color: Palette.action,
               borderRadius: theme.controlBorderRadius,
             ),
-            child: const Icon(Icons.coffee, color: Palette.inkText),
+            child: const Icon(Icons.coffee, color: Palette.onAction),
           ),
           SizedBox(width: theme.space(PaymentSpace.block)),
           Expanded(
@@ -155,7 +159,10 @@ class _Brand extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text('Coffeeshop', style: PosText.brand),
                 ),
-                Text('Kasir · mode tamu', style: type.caption),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Kasir · mode tamu', style: type.caption),
+                ),
               ],
             ),
           ),

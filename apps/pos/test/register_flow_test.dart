@@ -60,7 +60,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Bayar tunai'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('cash-50000')));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('cash-amounts')),
+        matching: find.text('Rp50.000'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(
       tester.widget<AmountText>(find.byKey(const Key('change'))).money,
@@ -99,7 +104,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pay-cash')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('cash-50000')));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('cash-amounts')),
+        matching: find.text('Rp50.000'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     (services.store as InMemorySaleStore).failNextSave = true;
@@ -120,5 +130,26 @@ void main() {
     expect(find.byKey(const Key('open-cart')), findsNothing);
     expect(find.byKey(const Key('pay-cash')), findsOneWidget);
     expect(find.text('Pesanan'), findsOneWidget);
+
+    // A category chip filters the grid and says how many items it holds.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('category-food')),
+        matching: find.text('3'),
+      ),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.byKey(const Key('category-food')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('category-food')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('add-es-kopi-susu')), findsNothing);
+    expect(find.byKey(const Key('add-roti-bakar-keju')), findsOneWidget);
+
+    // At one, the stepper's minus is a delete that drops the line.
+    await tester.tap(find.byTooltip('Hapus Roti Bakar Cokelat'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 item'), findsOneWidget);
+    expect(find.text('Roti Bakar Cokelat'), findsOneWidget);
   });
 }

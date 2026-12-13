@@ -186,11 +186,12 @@ packages:
   rakit_ui:
     dependency: "direct main"
     description:
-      name: rakit_ui
-      sha256: f6ee7908bad39a560b1046278e4509a88f3d89565d4c5b91638a3e30368ab4cf
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.9.0"
+      path: "."
+      ref: "v0.10.0"
+      resolved-ref: d58c76ec5679d37b0440f5c40a8455795ac7d654
+      url: "https://github.com/naufaldi/flutter_ui_payment.git"
+    source: git
+    version: "0.10.0"
   sky_engine:
     dependency: transitive
     description: flutter

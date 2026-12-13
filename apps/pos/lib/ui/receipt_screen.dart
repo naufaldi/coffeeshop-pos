@@ -50,6 +50,9 @@ class ReceiptScreen extends StatelessWidget {
         total: Money.idr(sale.totalIdr),
         methodLabel: 'Tunai',
       ),
+      // The sync status beside or above the receipt says where it stands;
+      // the kit's "payment succeeded" band would repeat it.
+      showStatus: false,
     );
     final (tone, icon, title, message) = _syncCopy(
       sale.syncState,
@@ -103,7 +106,7 @@ class ReceiptScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (justSaved) ...[
-                          PaymentStepIndicator(
+                          const PaymentStepIndicator(
                             steps: ['Pesanan', 'Bayar', 'Struk'],
                             current: 2,
                           ),

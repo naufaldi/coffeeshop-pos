@@ -1,6 +1,6 @@
-/// Small pieces Rakit UI 0.9.0 does not provide (see docs/rakit-gaps.md):
-/// a sync-state badge, a quantity stepper and a menu product tile. They are
-/// built on Rakit tokens and primitives so they match the kit.
+/// Layout helpers and the pieces Rakit UI 0.10.0 does not provide (see
+/// docs/rakit-gaps.md): the app-bar sync button, category chips with counts
+/// and the order line. They are built on Rakit tokens and primitives.
 library;
 
 import 'package:flutter/material.dart';
@@ -37,31 +37,22 @@ bool armsLength(BuildContext context) =>
 /// Wide enough for the menu and the order ticket side by side, including a
 /// tablet held upright (800 dp) that has no room for the sidebar too.
 bool isSplit(BuildContext context) =>
-    MediaQuery.sizeOf(context).width >= 720 && !isShort(context);
+    MediaQuery.sizeOf(context).width >= splitBreakpoint && !isShort(context);
 
+const splitBreakpoint = 720.0;
+
+/// Rakit's sync badge for a sale's [SyncState].
 class SyncBadge extends StatelessWidget {
   const SyncBadge(this.state, {super.key});
 
   final SyncState state;
 
   @override
-  Widget build(BuildContext context) => switch (state) {
-    SyncState.savedOnDevice => const PaymentBadge(
-      tone: StatusTone.warning,
-      icon: Icons.phone_android,
-      label: 'Tersimpan di perangkat',
-    ),
-    SyncState.syncing => const PaymentBadge(
-      tone: StatusTone.info,
-      icon: Icons.sync,
-      label: 'Menyinkronkan',
-    ),
-    SyncState.synced => const PaymentBadge(
-      tone: StatusTone.success,
-      icon: Icons.cloud_done_outlined,
-      label: 'Tersinkron',
-    ),
-  };
+  Widget build(BuildContext context) => PaymentSyncBadge(switch (state) {
+    SyncState.savedOnDevice => PaymentSyncState.savedOnDevice,
+    SyncState.syncing => PaymentSyncState.syncing,
+    SyncState.synced => PaymentSyncState.synced,
+  });
 }
 
 /// App-bar indicator of connection and queued sales. Opens the sync sheet.
@@ -121,277 +112,199 @@ class SyncStatusButton extends StatelessWidget {
   }
 }
 
-class QuantityStepper extends StatelessWidget {
-  const QuantityStepper({
-    super.key,
-    required this.name,
-    required this.quantity,
-    required this.onAdd,
-    required this.onRemove,
-  });
+/// A product's picture: its category glyph on the neutral grey tile, the
+/// stand-in for a product photo. Clipped by the slot it sits in.
+class ProductArt extends StatelessWidget {
+  const ProductArt(this.category, {super.key, this.size});
 
-  final String name;
-  final int quantity;
-  final VoidCallback onAdd;
-  final VoidCallback onRemove;
+  final MenuCategory category;
+
+  /// Square size; null fills the parent.
+  final double? size;
 
   @override
   Widget build(BuildContext context) {
-    final type = PaymentType.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        PaymentIconButton(
-          icon: quantity == 1 ? Icons.delete_outline : Icons.remove,
-          tooltip: 'Kurangi $name',
-          onPressed: onRemove,
+    final theme = PaymentTheme.of(context);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: theme.surfaceMuted,
+        borderRadius: theme.controlBorderRadius,
+      ),
+      child: LayoutBuilder(
+        builder: (context, box) => Icon(
+          categoryIcon(category),
+          color: theme.textSecondary,
+          size: box.biggest.shortestSide.isFinite
+              ? box.biggest.shortestSide * 0.45
+              : 24,
         ),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 24),
-          child: Text(
-            '$quantity',
-            textAlign: TextAlign.center,
-            style: type.tabular(type.heading),
-          ),
-        ),
-        PaymentIconButton(
-          icon: Icons.add,
-          tooltip: 'Tambah $name',
-          variant: PaymentIconButtonVariant.accent,
-          onPressed: onAdd,
-        ),
-      ],
+      ),
     );
   }
 }
 
-class ProductTile extends StatelessWidget {
-  const ProductTile({
+/// One category filter: a label and its item count. Rakit has no selectable
+/// chip with a count (docs/rakit-gaps.md).
+class CategoryChip extends StatelessWidget {
+  const CategoryChip({
     super.key,
-    required this.item,
-    this.compact = false,
-    this.nameLines = 1,
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
   });
 
-  /// Lines a compact row gives the name; the grid sizes the row to match.
-  final int nameLines;
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
 
-  final CatalogItem item;
+  @override
+  Widget build(BuildContext context) {
+    final theme = PaymentTheme.of(context);
+    final type = PaymentType.of(context);
+    // Switching category happens many times an hour: no animation.
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$label, $count item',
+      excludeSemantics: true,
+      child: PaymentPressScale(
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: theme.controlBorderRadius,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              child: Center(
+                widthFactor: 1,
+                child: Container(
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                    theme.space(PaymentSpace.block),
+                    theme.space(PaymentSpace.inline) + 2,
+                    theme.space(PaymentSpace.related),
+                    theme.space(PaymentSpace.inline) + 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected ? theme.surface : null,
+                    borderRadius: theme.controlBorderRadius,
+                    border: Border.all(color: theme.outline),
+                    boxShadow: selected ? cardShadow : null,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        style: type.label.copyWith(
+                          color: selected
+                              ? theme.textPrimary
+                              : theme.textSecondary,
+                          fontWeight: selected ? FontWeight.w600 : null,
+                        ),
+                      ),
+                      SizedBox(width: theme.space(PaymentSpace.related)),
+                      Container(
+                        constraints: const BoxConstraints(minWidth: 24),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        decoration: BoxDecoration(
+                          color: selected ? Palette.chip : theme.surfaceMuted,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '$count',
+                          textAlign: TextAlign.center,
+                          style: type
+                              .tabular(type.caption)
+                              .copyWith(
+                                color: selected
+                                    ? Palette.onChip
+                                    : theme.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
-  /// A short row (icon, name and price side by side) for phones in landscape
-  /// and large text.
-  final bool compact;
+/// A line in the order: thumbnail, name, unit price, line total and Rakit's
+/// stepper, whose minus turns into delete at one.
+class OrderLine extends StatelessWidget {
+  const OrderLine({super.key, required this.line, required this.category});
+
+  final SaleLine line;
+  final MenuCategory category;
 
   @override
   Widget build(BuildContext context) {
     final register = RegisterScope.of(context);
     final theme = PaymentTheme.of(context);
-    final tablet = isTablet(context);
-    final quantity = register.quantityOf(item.id);
-    final selected = quantity > 0;
-    final (tint, ink) = categoryColors(item.category);
-    final iconSize = compact ? 40.0 : (tablet ? 52.0 : 44.0);
-    final icon = Container(
-      width: iconSize,
-      height: iconSize,
-      decoration: BoxDecoration(
-        color: tint,
-        borderRadius: theme.controlBorderRadius,
-      ),
-      child: Icon(categoryIcon(item.category), color: ink, size: iconSize / 2),
-    );
-    final name = Text(
-      item.name,
-      style: PosText.productName(tablet: armsLength(context)),
-      maxLines: compact ? nameLines : 2,
-      overflow: TextOverflow.ellipsis,
-    );
-    final price = AmountText(
-      Money.idr(item.priceIdr),
-      variant: tablet && !compact
-          ? AmountTextVariant.large
-          : AmountTextVariant.row,
-      style: TextStyle(color: tablet ? ink : null),
-    );
-    final count = _CountBadge(quantity: quantity);
-    final gap = theme.space(tablet ? PaymentSpace.group : PaymentSpace.block);
-    return _Pressable(
-      child: AnimatedContainer(
-        duration: PaymentMotion.of(context).quick,
-        curve: PaymentMotion.easeOut,
-        decoration: BoxDecoration(
-          color: theme.surface,
-          borderRadius: theme.borderRadius,
-          border: Border.all(
-            color: selected ? theme.accent : theme.outline,
-            width: 2,
-          ),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: theme.borderRadius,
-          clipBehavior: Clip.antiAlias,
-          child: Semantics(
-            button: true,
-            child: InkWell(
-              key: Key('add-${item.id}'),
-              onTap: () => register.add(item.id),
-              child: Padding(
-                padding: EdgeInsets.all(gap - 2),
-                child: compact
-                    ? Row(
-                        children: [
-                          icon,
-                          SizedBox(width: gap),
-                          Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [name, price],
-                            ),
-                          ),
-                          count,
-                        ],
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [icon, const Spacer(), count],
-                          ),
-                          const Spacer(),
-                          name,
-                          SizedBox(height: theme.space(PaymentSpace.inline)),
-                          price,
-                        ],
-                      ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// How many of an item are in the order. It fades and scales in from 0.95
-/// when the first one is added, and the number swaps in place.
-class _CountBadge extends StatelessWidget {
-  const _CountBadge({required this.quantity});
-
-  final int quantity;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = PaymentTheme.of(context);
     final type = PaymentType.of(context);
-    final motion = PaymentMotion.of(context);
-    return AnimatedSwitcher(
-      duration: motion.enter,
-      reverseDuration: motion.exit,
-      transitionBuilder: PaymentMotion.fadeScale,
-      child: quantity == 0
-          ? const SizedBox.shrink(key: ValueKey(0))
-          : Container(
-              key: const ValueKey(1),
-              constraints: const BoxConstraints(minWidth: 32),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: theme.accent,
-                borderRadius: theme.tagBorderRadius,
-              ),
-              child: Text(
-                '$quantity',
-                textAlign: TextAlign.center,
-                semanticsLabel: '$quantity di keranjang',
-                style: type
-                    .tabular(type.heading)
-                    .copyWith(color: theme.onAccent),
-              ),
+    final gap = theme.space(PaymentSpace.block);
+    final large = PaymentType.isLarge(context);
+    return Container(
+      padding: EdgeInsets.all(theme.space(PaymentSpace.related)),
+      decoration: BoxDecoration(
+        color: theme.surface,
+        borderRadius: theme.controlBorderRadius,
+        border: Border.all(color: theme.outline),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!large) ...[
+            ProductArt(category, size: isTablet(context) ? 64 : 56),
+            SizedBox(width: gap),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(height: theme.space(PaymentSpace.inline)),
+                Text(
+                  line.name,
+                  style: type.label.copyWith(fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  '${line.quantity} × ${rupiah(line.unitPriceIdr)}',
+                  style: type.tabular(type.caption),
+                ),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: theme.space(PaymentSpace.related),
+                  children: [
+                    AmountText(
+                      Money.idr(line.totalIdr),
+                      variant: AmountTextVariant.total,
+                    ),
+                    PaymentQuantityStepper(
+                      value: line.quantity,
+                      itemLabel: line.name,
+                      onChanged: (next) => next > line.quantity
+                          ? register.add(line.itemId)
+                          : register.decrement(line.itemId),
+                      onRemove: () => register.decrement(line.itemId),
+                    ),
+                  ],
+                ),
+              ],
             ),
-    );
-  }
-}
-
-/// Press feedback for a tile: it scales to 0.97 while held and springs back
-/// on release, over Rakit's press duration. No change under reduced motion.
-class _Pressable extends StatefulWidget {
-  const _Pressable({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_Pressable> createState() => _PressableState();
-}
-
-class _PressableState extends State<_Pressable> {
-  bool _down = false;
-
-  void _set(bool down) {
-    if (_down != down) setState(() => _down = down);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final motion = PaymentMotion.of(context);
-    return Listener(
-      onPointerDown: (_) => _set(true),
-      onPointerUp: (_) => _set(false),
-      onPointerCancel: (_) => _set(false),
-      child: AnimatedScale(
-        scale: _down && !motion.reduced ? 0.97 : 1,
-        duration: motion.press,
-        curve: PaymentMotion.easeOut,
-        child: widget.child,
+          ),
+        ],
       ),
     );
-  }
-}
-
-/// A new line in the order rises 8 dp and fades in, once, when it first
-/// appears. Rakit's fade-rise, at its enter duration.
-class EnterRise extends StatefulWidget {
-  const EnterRise({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  State<EnterRise> createState() => _EnterRiseState();
-}
-
-class _EnterRiseState extends State<EnterRise>
-    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
-  // Kept alive in a lazy list, so a line scrolled away and back does not
-  // play its entrance again.
-  @override
-  bool get wantKeepAlive => true;
-
-  late final AnimationController _controller = AnimationController(vsync: this);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final duration = PaymentMotion.of(context).enter;
-    if (_controller.duration == null) {
-      _controller.duration = duration;
-      if (duration == Duration.zero) {
-        _controller.value = 1;
-      } else {
-        _controller.forward();
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    return PaymentMotion.fadeRise(widget.child, _controller);
   }
 }

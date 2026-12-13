@@ -53,12 +53,12 @@ class LaunchScreen extends StatelessWidget {
                         width: 64,
                         height: 64,
                         decoration: BoxDecoration(
-                          color: Palette.ink,
+                          color: Palette.action,
                           borderRadius: BorderRadius.circular(theme.radius),
                         ),
                         child: Icon(
                           Icons.coffee,
-                          color: Palette.inkText,
+                          color: Palette.onAction,
                           size: 32,
                         ),
                       ),
@@ -134,7 +134,7 @@ class _BrandPanel extends StatelessWidget {
     final type = PaymentType.of(context);
     final pad = theme.space(PaymentSpace.major) * 1.5;
     return Material(
-      color: Palette.ink,
+      color: Palette.action,
       child: SafeArea(
         right: false,
         child: Padding(
@@ -146,12 +146,12 @@ class _BrandPanel extends StatelessWidget {
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: Palette.accent,
+                  color: Palette.actionRaised,
                   borderRadius: theme.borderRadius,
                 ),
                 child: const Icon(
                   Icons.coffee,
-                  color: Palette.inkText,
+                  color: Palette.onAction,
                   size: 32,
                 ),
               ),
@@ -164,7 +164,7 @@ class _BrandPanel extends StatelessWidget {
                 child: Text(
                   'Coffeeshop',
                   style: type.display.copyWith(
-                    color: Palette.inkText,
+                    color: Palette.onAction,
                     fontSize: 56,
                     height: 1.05,
                     fontWeight: FontWeight.w800,
@@ -180,7 +180,7 @@ class _BrandPanel extends StatelessWidget {
                   'tanpa internet; struk tersinkron saat koneksi kembali.',
                   style: type
                       .bodyFor(context)
-                      .copyWith(color: Palette.inkMuted, fontSize: 17),
+                      .copyWith(color: Palette.onActionMuted, fontSize: 17),
                 ),
               ),
             ],

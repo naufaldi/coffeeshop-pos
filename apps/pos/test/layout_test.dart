@@ -69,7 +69,14 @@ void main() {
         await tap(const Key('open-cart'));
       }
       await tap(const Key('pay-cash'));
-      await tap(const Key('cash-50000'));
+      final fifty = find.descendant(
+        of: find.byKey(const Key('cash-amounts')),
+        matching: find.text('Rp50.000'),
+      );
+      await tester.ensureVisible(fifty);
+      await tester.pumpAndSettle();
+      await tester.tap(fifty);
+      await tester.pumpAndSettle();
       await tap(const Key('save-sale'));
       expect(find.text('Struk CS-0001'), findsOneWidget);
       await tap(const Key('new-sale'));

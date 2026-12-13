@@ -7,6 +7,7 @@ import 'services/services.dart';
 import 'ui/launch_screen.dart';
 import 'ui/register_shell.dart';
 import 'ui/theme.dart';
+import 'ui/widgets.dart';
 
 class CoffeeshopApp extends StatefulWidget {
   const CoffeeshopApp({super.key, required this.services});
@@ -43,6 +44,18 @@ class _CoffeeshopAppState extends State<CoffeeshopApp> {
         ],
         supportedLocales: const [Locale('id'), Locale('en')],
         theme: buildTheme(),
+        // Rakit's roles grow 15% on a tablet read from arm's length. Phones
+        // and large text keep 1 so 200% still fits (DESIGN.md, Type).
+        builder: (context, child) {
+          if (!isTablet(context) || PaymentType.isLarge(context)) return child!;
+          final theme = Theme.of(context);
+          return Theme(
+            data: theme.copyWith(
+              extensions: [paymentTheme(typeScale: tabletTypeScale)],
+            ),
+            child: child!,
+          );
+        },
         home: const _Home(),
       ),
     );

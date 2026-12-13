@@ -1,6 +1,6 @@
 # Coffeeshop POS app (UI slice)
 
-A clickable Flutter register built with [Rakit UI 0.9.0](https://pub.dev/packages/rakit_ui). It covers the whole guest flow: launch, **Coba Coffeeshop**, the menu, the cart, cash checkout with change, the receipt, sales history and the offline/sync status.
+A clickable Flutter register built with [Rakit UI 0.10.0](https://github.com/naufaldi/flutter_ui_payment/tree/v0.10.0), pinned to its git tag until it reaches pub.dev. The look follows [DESIGN.md](../../DESIGN.md). It covers the whole guest flow: launch, **Coba Coffeeshop**, the menu, the cart, cash checkout with change, the receipt, sales history and the offline/sync status.
 
 The data and services are fakes in memory (`lib/services/fake_services.dart`) behind the interfaces in `lib/services/services.dart`. Drift storage, the Worker sync client and Clerk replace them later without changing the screens. Nothing survives a process restart yet, and there is no network, Clerk key or real payment.
 
@@ -18,7 +18,7 @@ flutter run
 Try this flow:
 
 1. **Coba Coffeeshop** opens the register offline. The badge at the top right reads **Offline**.
-2. Tap 2× Es Kopi Susu and 1× Roti Bakar Cokelat. On a phone, tap **Lihat keranjang**; a tablet shows the cart beside the menu.
+2. Tap 2× Es Kopi Susu and 1× Roti Bakar Cokelat. On a phone, tap **Lihat pesanan**; a tablet shows the cart beside the menu.
 3. **Bayar tunai** → enter Rp40.000 to see it rejected, then pick **Rp50.000**: change is Rp2.000.
 4. **Simpan penjualan** shows receipt `CS-0001`, marked **Tersimpan di perangkat**.
 5. **Riwayat** lists it with the example receipts. Tap the status badge, or open **Demo**, and switch **Koneksi internet** on: the sale moves to **Menyinkronkan**, then **Tersinkron**.
