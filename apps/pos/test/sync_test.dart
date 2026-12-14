@@ -209,6 +209,83 @@ void main() {
     },
   );
 
+  test(
+    'reloaded receipts keep their own lines, amounts and sync issues',
+    () async {
+      const coffee = SaleLine(
+        itemId: 'es-kopi-susu',
+        name: 'Es Kopi Susu',
+        unitPriceIdr: 18000,
+        quantity: 2,
+      );
+      const toast = SaleLine(
+        itemId: 'roti-bakar-cokelat',
+        name: 'Roti Bakar Cokelat',
+        unitPriceIdr: 12000,
+        quantity: 1,
+      );
+      const tea = SaleLine(
+        itemId: 'es-teh-manis',
+        name: 'Es Teh Manis',
+        unitPriceIdr: 8000,
+        quantity: 3,
+      );
+      final db = LocalDatabase(NativeDatabase(dbFile));
+      final receipts = DriftSaleStore(db, queueUploads: true);
+      try {
+        await receipts.ensureVisit(
+          const VisitRow(generation: 1, visitId: 'visit'),
+        );
+        // The clock moves backwards; history still follows receipt sequence.
+        await receipts.save(
+          id: 'z-first',
+          createdAt: DateTime.utc(2026, 12, 2),
+          lines: const [toast, coffee],
+          cashTenderedIdr: 50000,
+        );
+        await receipts.save(
+          id: 'a-second',
+          createdAt: DateTime.utc(2026, 12, 1),
+          lines: const [tea, toast],
+          cashTenderedIdr: 40000,
+        );
+        await receipts.applyResults(1, refused: {'z-first': 'conflict'});
+      } finally {
+        await db.close();
+      }
+
+      final reopened = LocalDatabase(NativeDatabase(dbFile));
+      addTearDown(reopened.close);
+      final history = await DriftSaleStore(reopened).loadAll();
+      expect(
+        [
+          for (final sale in history)
+            (
+              sale.receiptNumber,
+              sale.totalIdr,
+              sale.changeIdr,
+              sale.syncState,
+              sale.syncIssue,
+            ),
+        ],
+        [
+          ('CS-0002', 36000, 4000, SyncState.savedOnDevice, null),
+          ('CS-0001', 48000, 2000, SyncState.needsAttention, 'conflict'),
+        ],
+      );
+      expect(
+        [
+          for (final sale in history)
+            [for (final line in sale.lines) (line.itemId, line.quantity)],
+        ],
+        [
+          [('es-teh-manis', 3), ('roti-bakar-cokelat', 1)],
+          [('roti-bakar-cokelat', 1), ('es-kopi-susu', 2)],
+        ],
+      );
+    },
+  );
+
   test('a refused sale and a refused visit are shown and never retried; '
       'cash keeps working', () async {
     var (register, db) = await launch();

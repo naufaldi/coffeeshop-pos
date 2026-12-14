@@ -130,11 +130,18 @@ class DriftSaleStore implements SaleStore {
     final lines = await (db.select(
       db.saleLines,
     )..orderBy([(l) => OrderingTerm.asc(l.position)])).get();
+    final linesBySale = <String, List<SaleLineRow>>{};
+    for (final line in lines) {
+      (linesBySale[line.saleId] ??= []).add(line);
+    }
     final issues = {
       for (final u in await db.select(db.uploadQueue).get())
         if (u.issue != null) u.saleId: u.issue,
     };
-    return [for (final row in rows) _toSale(row, lines, issues[row.id])];
+    return [
+      for (final row in rows)
+        _toSale(row, linesBySale[row.id] ?? const [], issues[row.id]),
+    ];
   }
 
   Sale _toSale(SaleRow row, List<SaleLineRow> lines, [String? issue]) => Sale(
@@ -143,13 +150,12 @@ class DriftSaleStore implements SaleStore {
     createdAt: row.createdAt,
     lines: [
       for (final l in lines)
-        if (l.saleId == row.id)
-          SaleLine(
-            itemId: l.itemId,
-            name: l.name,
-            unitPriceIdr: l.unitPriceIdr,
-            quantity: l.quantity,
-          ),
+        SaleLine(
+          itemId: l.itemId,
+          name: l.name,
+          unitPriceIdr: l.unitPriceIdr,
+          quantity: l.quantity,
+        ),
     ],
     cashTenderedIdr: row.cashTenderedIdr,
     syncState: row.syncState,
