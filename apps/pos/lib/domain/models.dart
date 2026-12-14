@@ -3,11 +3,14 @@
 library;
 
 enum MenuCategory {
-  coffee('Kopi'),
-  nonCoffee('Non-kopi'),
-  food('Makanan');
+  coffee('coffee', 'Kopi'),
+  nonCoffee('non-coffee', 'Non-kopi'),
+  food('food', 'Makanan');
 
-  const MenuCategory(this.label);
+  const MenuCategory(this.id, this.label);
+
+  /// The category's ID in the catalog fixture.
+  final String id;
   final String label;
 }
 

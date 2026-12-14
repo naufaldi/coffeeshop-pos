@@ -1,5 +1,5 @@
 name: coffeeshop_pos
-description: "Coffeeshop POS: an offline-first Android register demo (UI slice with fake services)."
+description: "Coffeeshop POS: an offline-first Android register demo."
 publish_to: 'none'
 version: 0.1.0+1
 
@@ -15,8 +15,12 @@ dependencies:
     git:
       url: https://github.com/naufaldi/flutter_ui_payment.git
       ref: v0.12.0
+  drift: 2.35.4
+  drift_flutter: 0.3.1
 
 dev_dependencies:
+  build_runner: 2.15.1
+  drift_dev: 2.35.3
   flutter_test:
     sdk: flutter
   integration_test:
@@ -25,6 +29,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # A byte-identical copy of fixtures/catalog.v1.json (parity test).
+  assets:
+    - assets/catalog.v1.json
   # Plus Jakarta Sans (OFL, assets/fonts/OFL.txt). Static weights, because
   # Flutter does not map FontWeight onto a variable font's wght axis.
   fonts:

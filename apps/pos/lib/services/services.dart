@@ -1,29 +1,40 @@
-/// Ports the register depends on. This UI slice wires in-memory fakes
-/// ([fake_services.dart]); Drift storage, the Worker sync client and Clerk
+/// Ports the register depends on. The app stores sales in Drift
+/// ([local_store.dart]) and runs local-only; the Worker sync client and Clerk
 /// plug in behind the same interfaces later.
 library;
 
 import 'package:flutter/foundation.dart';
 
 import '../domain/models.dart';
+import 'fixture.dart';
 
 /// The bundled, versioned catalog fixture. Never a network call.
 abstract interface class CatalogSource {
-  Future<List<CatalogItem>> load();
+  Future<CatalogFixture> load();
 }
 
-/// Device storage for sales. [save] must commit the sale, its receipt and its
-/// outbox entry together; the UI shows a receipt only after it completes.
+/// Device storage for the sales recorded on this tablet. Example history is
+/// not stored here; it comes from the fixture.
 abstract interface class SaleStore {
+  /// Recorded sales, newest first.
   Future<List<Sale>> loadAll();
-  Future<void> save(Sale sale);
+
+  /// Commits a sale, its receipt number and its frozen lines together and
+  /// returns the committed sale. Saving an [id] that is already committed
+  /// returns that sale unchanged, so a retry or a double tap records one
+  /// sale. Throws, leaving nothing written, when the write fails.
+  Future<Sale> save({
+    required String id,
+    required DateTime createdAt,
+    required List<SaleLine> lines,
+    required int cashTenderedIdr,
+  });
+
   Future<void> updateSyncState(String saleId, SyncState state);
 
-  /// Deletes this visit's local data and restores the fixture history.
+  /// Deletes every recorded sale in one write; on failure nothing is
+  /// deleted.
   Future<void> reset();
-
-  /// The next receipt number for this visit, such as `CS-0001`.
-  Future<String> nextReceiptNumber();
 }
 
 /// Uploads saved sales by their stable IDs. Returns the IDs the server
@@ -50,7 +61,10 @@ class RegisterServices {
 
   final CatalogSource catalog;
   final SaleStore store;
-  final SyncGateway sync;
+
+  /// Null in local-only mode: sales stay on the device and nothing claims to
+  /// be synced.
+  final SyncGateway? sync;
   final Connectivity connectivity;
   final SaleIdFactory newSaleId;
   final DateTime Function() clock;

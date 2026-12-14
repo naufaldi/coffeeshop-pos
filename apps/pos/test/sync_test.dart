@@ -1,7 +1,9 @@
 import 'package:coffeeshop_pos/domain/models.dart';
 import 'package:coffeeshop_pos/register/register_controller.dart';
 import 'package:coffeeshop_pos/services/fake_services.dart';
+import 'package:coffeeshop_pos/services/local_store.dart';
 import 'package:coffeeshop_pos/services/services.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FailingGateway implements SyncGateway {
@@ -15,12 +17,14 @@ class _FailingGateway implements SyncGateway {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('a failing server gets one attempt and the sale stays queued', () async {
     final gateway = _FailingGateway();
     final connectivity = FakeConnectivity();
     final services = RegisterServices(
       catalog: const BundledCatalog(),
-      store: InMemorySaleStore(clock: DateTime.now),
+      store: DriftSaleStore(LocalDatabase(NativeDatabase.memory())),
       sync: gateway,
       connectivity: connectivity,
       newSaleId: randomSaleId,

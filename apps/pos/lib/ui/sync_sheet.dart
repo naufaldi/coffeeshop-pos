@@ -26,10 +26,42 @@ class SyncSheet extends StatelessWidget {
     final theme = PaymentTheme.of(context);
     final connectivity = register.services.connectivity;
     final pending = register.pendingSales.length;
-    final synced = [
+    final recorded = [
       for (final s in register.sales)
-        if (!s.isExample && !register.pendingSales.contains(s)) s,
+        if (!s.isExample) s,
     ].length;
+    if (!register.syncEnabled) {
+      return PaymentSheet(
+        header: PaymentSheetHeader(
+          title: 'Penyimpanan',
+          subtitle: 'Kasir tetap jalan tanpa internet.',
+          onClose: () => Navigator.of(context).pop(),
+        ),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const PaymentBanner(
+              tone: StatusTone.info,
+              icon: Icons.phone_android,
+              title: 'Mode lokal',
+              message:
+                  'Penjualan tersimpan di tablet ini saja. Sinkronisasi '
+                  'cloud belum aktif di versi demo ini.',
+            ),
+            SizedBox(height: theme.space(PaymentSpace.block)),
+            PaymentPropertyList(
+              items: [
+                PaymentPropertyListItem(
+                  label: 'Tersimpan di perangkat',
+                  valueText: '$recorded',
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+    final synced = recorded - pending;
     return PaymentSheet(
       header: PaymentSheetHeader(
         title: 'Status sinkronisasi',

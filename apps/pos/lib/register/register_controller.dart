@@ -21,6 +21,10 @@ class RegisterController extends ChangeNotifier {
   bool loaded = false;
   bool guestStarted = false;
   bool syncing = false;
+
+  /// A cash save is in flight; a second tap waits for it instead of saving
+  /// again.
+  bool saving = false;
   RegisterSection section = RegisterSection.menu;
   MenuCategory? category;
 
@@ -32,19 +36,28 @@ class RegisterController extends ChangeNotifier {
   /// Allocated once per checkout so a retried save reuses the same sale ID.
   String? _pendingSaleId;
 
-  /// Reserved with the first save attempt, so a failed save leaves no gap.
-  String? _pendingReceiptNumber;
+  /// The fixture's labelled example receipts, shown after recorded sales.
+  List<Sale> _examples = const [];
 
   /// Bumped by reset; a sync reply from an older generation is ignored.
   int _generation = 0;
 
   bool get online => services.connectivity.value;
 
+  /// False in local-only mode, where nothing is uploaded or called synced.
+  bool get syncEnabled => services.sync != null;
+
   Future<void> load() async {
-    catalog = await services.catalog.load();
-    sales = await services.store.loadAll();
+    final fixture = await services.catalog.load();
+    catalog = fixture.items;
+    _examples = fixture.exampleHistory(services.clock());
+    await _reloadSales();
     loaded = true;
     notifyListeners();
+  }
+
+  Future<void> _reloadSales() async {
+    sales = [...await services.store.loadAll(), ..._examples];
   }
 
   void enterAsGuest() {
@@ -109,7 +122,6 @@ class RegisterController extends ChangeNotifier {
   void clearCart() {
     _cart.clear();
     _pendingSaleId = null;
-    _pendingReceiptNumber = null;
     notifyListeners();
   }
 
@@ -121,29 +133,36 @@ class RegisterController extends ChangeNotifier {
   Future<Sale?> checkoutCash(int cashIdr) async {
     final lines = cartLines;
     final total = cartTotalIdr;
-    if (lines.isEmpty || cashIdr < total) return null;
-    final sale = Sale(
-      id: _pendingSaleId ??= services.newSaleId(),
-      receiptNumber: _pendingReceiptNumber ??= await services.store
-          .nextReceiptNumber(),
-      createdAt: services.clock(),
-      lines: lines,
-      cashTenderedIdr: cashIdr,
-    );
+    if (saving || lines.isEmpty || cashIdr < total) return null;
+    saving = true;
+    notifyListeners();
+    final Sale sale;
     try {
-      await services.store.save(sale);
+      sale = await services.store.save(
+        id: _pendingSaleId ??= services.newSaleId(),
+        createdAt: services.clock(),
+        lines: lines,
+        cashTenderedIdr: cashIdr,
+      );
     } catch (_) {
+      saving = false;
       saveError =
           'Penjualan belum tersimpan di perangkat. Keranjang tetap ada, '
           'silakan coba lagi.';
       notifyListeners();
       return null;
     }
+    saving = false;
     saveError = null;
     _cart.clear();
     _pendingSaleId = null;
-    _pendingReceiptNumber = null;
-    sales = await services.store.loadAll();
+    // The sale is committed; history catches up on the next read if this
+    // one fails.
+    try {
+      await _reloadSales();
+    } catch (_) {
+      sales = [sale, ...sales];
+    }
     notifyListeners();
     unawaited(syncNow());
     return sale;
@@ -163,7 +182,8 @@ class RegisterController extends ChangeNotifier {
   /// client.
   Future<void> syncNow() async {
     final pending = pendingSales;
-    if (!online || syncing || pending.isEmpty) return;
+    final gateway = services.sync;
+    if (gateway == null || !online || syncing || pending.isEmpty) return;
     final generation = _generation;
     bool current() => generation == _generation;
     syncing = true;
@@ -173,10 +193,10 @@ class RegisterController extends ChangeNotifier {
         await services.store.updateSyncState(s.id, SyncState.syncing);
       }
       if (!current()) return;
-      sales = await services.store.loadAll();
+      await _reloadSales();
       notifyListeners();
       try {
-        acked = await services.sync.upload(pending);
+        acked = await gateway.upload(pending);
       } catch (_) {
         // Transient: the sales stay queued with the same IDs.
       }
@@ -188,7 +208,7 @@ class RegisterController extends ChangeNotifier {
         );
       }
       if (!current()) return;
-      sales = await services.store.loadAll();
+      await _reloadSales();
     } catch (_) {
       // A storage error leaves the sales queued; the next trigger retries.
     } finally {
@@ -212,18 +232,24 @@ class RegisterController extends ChangeNotifier {
     unawaited(syncNow());
   }
 
-  /// Deletes this visit's local sales and restores the fixture history.
-  Future<void> resetDemo() async {
+  /// Deletes the sales recorded on this tablet and the current order, and
+  /// starts a fresh visit with the fixture's example history. Returns false,
+  /// changing nothing, when the delete fails.
+  Future<bool> resetDemo() async {
+    try {
+      await services.store.reset();
+    } catch (_) {
+      return false;
+    }
     _generation++;
     syncing = false;
     _cart.clear();
     _pendingSaleId = null;
-    _pendingReceiptNumber = null;
     saveError = null;
-    await services.store.reset();
-    sales = await services.store.loadAll();
+    sales = _examples;
     section = RegisterSection.menu;
     notifyListeners();
+    return true;
   }
 
   @override

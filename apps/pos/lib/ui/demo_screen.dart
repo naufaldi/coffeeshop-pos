@@ -3,8 +3,9 @@ import 'package:rakit_ui/rakit_ui.dart';
 
 import '../register/register_controller.dart';
 import '../services/fake_services.dart';
+import '../services/local_store.dart';
 
-/// Controls a reviewer uses to stage the offline story with the fakes.
+/// Controls a reviewer uses to stage the offline story.
 class DemoScreen extends StatelessWidget {
   const DemoScreen({super.key});
 
@@ -24,10 +25,13 @@ class DemoScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 PaymentSection(
-                  title: 'Simulasi jaringan',
+                  title: register.syncEnabled
+                      ? 'Simulasi jaringan'
+                      : 'Simulasi gangguan',
                   child: Column(
                     children: [
-                      if (connectivity is FakeConnectivity)
+                      if (register.syncEnabled &&
+                          connectivity is FakeConnectivity)
                         PaymentSwitch(
                           key: const Key('toggle-online'),
                           value: register.online,
@@ -36,7 +40,7 @@ class DemoScreen extends StatelessWidget {
                           description:
                               'Matikan untuk mencoba kasir offline; nyalakan untuk sinkron.',
                         ),
-                      if (store is InMemorySaleStore)
+                      if (store is DriftSaleStore)
                         _FailSaveSwitch(store: store),
                     ],
                   ),
@@ -48,27 +52,41 @@ class DemoScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Mode tamu · data di perangkat ini saja. Penyimpanan '
-                        'masih sementara (dalam memori) di versi UI ini.',
+                        'Mode tamu · penjualan tersimpan di tablet ini dan '
+                        'tetap ada setelah aplikasi ditutup.',
                         style: PaymentType.of(context).caption,
                       ),
                       SizedBox(height: theme.space(PaymentSpace.block)),
                       PaymentButton(
                         label: 'Reset demo',
                         variant: PaymentButtonVariant.destructive,
+                        key: const Key('reset-demo'),
                         onPressed: () async {
+                          final recorded = register.sales
+                              .where((s) => !s.isExample)
+                              .length;
                           final ok = await showPaymentConfirmDialog(
                             context,
                             title: 'Reset demo?',
                             message:
-                                'Semua penjualan di perangkat ini, termasuk '
-                                '${register.pendingSales.length} yang belum '
-                                'tersinkron, akan dihapus. Riwayat contoh '
+                                '$recorded penjualan yang tercatat di tablet '
+                                'ini dan pesanan yang sedang berjalan akan '
+                                'dihapus permanen. Riwayat contoh '
                                 'dikembalikan.',
                             confirmLabel: 'Hapus dan reset',
                             destructive: true,
                           );
-                          if (ok) await register.resetDemo();
+                          if (!ok || !context.mounted) return;
+                          if (!await register.resetDemo() && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Reset gagal. Penjualan di tablet ini '
+                                  'tidak berubah.',
+                                ),
+                              ),
+                            );
+                          }
                         },
                       ),
                     ],
@@ -86,7 +104,7 @@ class DemoScreen extends StatelessWidget {
 class _FailSaveSwitch extends StatefulWidget {
   const _FailSaveSwitch({required this.store});
 
-  final InMemorySaleStore store;
+  final DriftSaleStore store;
 
   @override
   State<_FailSaveSwitch> createState() => _FailSaveSwitchState();
@@ -95,9 +113,12 @@ class _FailSaveSwitch extends StatefulWidget {
 class _FailSaveSwitchState extends State<_FailSaveSwitch> {
   @override
   Widget build(BuildContext context) => PaymentSwitch(
-    value: widget.store.failNextSave,
-    onChanged: (v) => setState(() => widget.store.failNextSave = v),
+    key: const Key('fail-next-write'),
+    value: widget.store.failNextWrite,
+    onChanged: (v) => setState(() => widget.store.failNextWrite = v),
     label: 'Gagalkan penyimpanan berikutnya',
-    description: 'Untuk melihat keranjang tetap utuh saat penyimpanan gagal.',
+    description:
+        'Simpan atau reset berikutnya gagal di tengah jalan dan dibatalkan '
+        'utuh: keranjang dan riwayat tetap seperti semula.',
   );
 }

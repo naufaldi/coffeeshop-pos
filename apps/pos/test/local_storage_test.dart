@@ -1,0 +1,267 @@
+import 'dart:io';
+
+import 'package:coffeeshop_pos/app.dart';
+import 'package:coffeeshop_pos/register/register_controller.dart';
+import 'package:coffeeshop_pos/services/fake_services.dart';
+import 'package:coffeeshop_pos/services/local_store.dart';
+import 'package:coffeeshop_pos/services/services.dart';
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rakit_ui/rakit_ui.dart';
+
+/// Milestone one on the shipped wiring: Drift on a real SQLite file,
+/// local-only. "Restart" closes the database and opens a fresh app on the
+/// same file, as a force-stop and relaunch would.
+void main() {
+  late File dbFile;
+
+  setUp(() {
+    final dir = Directory.systemTemp.createTempSync('pos-db');
+    dbFile = File('${dir.path}/coffeeshop_pos.sqlite');
+    addTearDown(() => dir.deleteSync(recursive: true));
+  });
+
+  /// Opens the app on [dbFile] on a landscape tablet and starts as guest.
+  Future<RegisterServices> launch(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final db = LocalDatabase(NativeDatabase(dbFile));
+    addTearDown(db.close);
+    final services = localServices(db);
+    // A new app, not the previous one's state with new services.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(CoffeeshopApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('start-guest')));
+    await tester.pumpAndSettle();
+    return services;
+  }
+
+  Future<void> restart(WidgetTester tester, RegisterServices services) async {
+    await tester.pumpWidget(const SizedBox());
+    await (services.store as DriftSaleStore).db.close();
+  }
+
+  Future<void> addItems(WidgetTester tester, List<String> ids) async {
+    final menu = find
+        .descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    for (final id in ids) {
+      final tile = find.byKey(Key('add-$id'));
+      // The menu keeps its scroll position between sales.
+      await tester.drag(menu, const Offset(0, 3000));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(tile, 100, scrollable: menu);
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+    }
+  }
+
+  Future<void> payCash(WidgetTester tester, String amountKey) async {
+    await tester.tap(find.byKey(const Key('pay-cash')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key(amountKey)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save-sale')));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openHistory(WidgetTester tester) async {
+    await tester.tap(find.text('Riwayat').last);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a cash receipt survives a restart; the open order does not', (
+    tester,
+  ) async {
+    var services = await launch(tester);
+    expect(find.text('Rp18.000'), findsWidgets, reason: 'menu from fixture');
+    await addItems(tester, [
+      'es-kopi-susu',
+      'es-kopi-susu',
+      'roti-bakar-cokelat',
+    ]);
+    await tester.tap(find.byKey(const Key('pay-cash')));
+    await tester.pumpAndSettle();
+    expect(find.text('Rp48.000'), findsWidgets);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(PaymentCurrencyField),
+        matching: find.byType(TextField),
+      ),
+      '40000',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Uang kurang Rp8.000'), findsOneWidget);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<PaymentButton>(find.byKey(const Key('save-sale')))
+          .onPressed,
+      isNull,
+    );
+
+    await tester.tap(find.byKey(const Key('cash-50000')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save-sale')));
+    await tester.pumpAndSettle();
+    expect(find.text('Struk CS-0001'), findsOneWidget);
+    expect(find.text('Tersimpan di perangkat'), findsWidgets);
+    expect(find.text('Tersinkron'), findsNothing);
+
+    // An unfinished order is left in the cart when the app dies.
+    await tester.tap(find.byKey(const Key('new-sale')));
+    await tester.pumpAndSettle();
+    await addItems(tester, ['americano']);
+    await restart(tester, services);
+
+    services = await launch(tester);
+    expect(find.text('Belum ada pesanan'), findsOneWidget);
+    await openHistory(tester);
+    await tester.tap(find.byKey(const Key('sale-CS-0001')));
+    await tester.pumpAndSettle();
+    expect(find.text('Struk CS-0001'), findsOneWidget);
+    expect(find.text('2× Es Kopi Susu'), findsOneWidget);
+    expect(find.text('1× Roti Bakar Cokelat'), findsOneWidget);
+    final amounts = [
+      for (final a in tester.widgetList<AmountText>(find.byType(AmountText)))
+        a.money,
+    ];
+    expect(amounts, containsAll(const [Money.idr(50000), Money.idr(2000)]));
+    expect(find.text('Tersinkron'), findsNothing);
+
+    // Numbering continues from the stored sales.
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kasir').last);
+    await tester.pumpAndSettle();
+    await addItems(tester, ['kopi-tubruk']);
+    await payCash(tester, 'cash-exact');
+    expect(find.text('Struk CS-0002'), findsOneWidget);
+  });
+
+  testWidgets('reset: cancel and a failed reset change nothing; confirm '
+      'clears the tablet for good', (tester) async {
+    var services = await launch(tester);
+    await addItems(tester, ['es-teh-manis']);
+    await payCash(tester, 'cash-exact');
+    await tester.tap(find.byKey(const Key('new-sale')));
+    await tester.pumpAndSettle();
+    await addItems(tester, ['cappuccino']);
+
+    Future<void> tapReset() async {
+      await tester.tap(find.text('Demo').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('reset-demo')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('reset-demo')));
+      // The button spins while its dialog is open, so it never settles.
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await tapReset();
+    expect(find.textContaining('1 penjualan yang tercatat'), findsOneWidget);
+    await tester.tap(find.text('Batal'));
+    await tester.pumpAndSettle();
+    await openHistory(tester);
+    expect(find.byKey(const Key('sale-CS-0001')), findsOneWidget);
+
+    (services.store as DriftSaleStore).failNextWrite = true;
+    await tapReset();
+    await tester.tap(find.text('Hapus dan reset'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Reset gagal. Penjualan di tablet ini tidak berubah.'),
+      findsOneWidget,
+    );
+    final stored = await services.store.loadAll();
+    expect(
+      [for (final s in stored) (s.receiptNumber, s.totalIdr)],
+      [('CS-0001', 8000)],
+    );
+    await openHistory(tester);
+    // Lines and all: the total comes from the stored lines.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('sale-CS-0001')),
+        matching: find.text('Rp8.000'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Kasir').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Belum ada pesanan'), findsNothing, reason: 'order kept');
+
+    await tapReset();
+    await tester.tap(find.text('Hapus dan reset'));
+    await tester.pumpAndSettle();
+    expect(find.text('Belum ada pesanan'), findsOneWidget);
+    await openHistory(tester);
+    expect(find.byKey(const Key('sale-CS-0001')), findsNothing);
+    expect(find.byKey(const Key('sale-CONTOH-01')), findsOneWidget);
+
+    await restart(tester, services);
+    services = await launch(tester);
+    await openHistory(tester);
+    expect(find.byKey(const Key('sale-CS-0001')), findsNothing);
+    expect(find.byKey(const Key('sale-CONTOH-03')), findsOneWidget);
+    await tester.tap(find.text('Kasir').last);
+    await tester.pumpAndSettle();
+    await addItems(tester, ['pisang-goreng']);
+    await payCash(tester, 'cash-exact');
+    expect(find.text('Struk CS-0001'), findsOneWidget);
+  });
+
+  test('a failed write leaves no partial sale; a retry and a double tap '
+      'record one sale', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final db = LocalDatabase(NativeDatabase(dbFile));
+    addTearDown(db.close);
+    final services = localServices(db);
+    final store = services.store as DriftSaleStore;
+    final register = RegisterController(services);
+    addTearDown(register.dispose);
+    await register.load();
+    register
+      ..add('es-kopi-susu')
+      ..add('roti-bakar-cokelat');
+
+    store.failNextWrite = true;
+    expect(await register.checkoutCash(50000), isNull);
+    expect(register.saveError, isNotNull);
+    expect(register.cartCount, 2);
+    expect(await db.select(db.sales).get(), isEmpty);
+    expect(await db.select(db.saleLines).get(), isEmpty);
+
+    final taps = await Future.wait([
+      register.checkoutCash(50000),
+      register.checkoutCash(50000),
+    ]);
+    final sale = taps.nonNulls.single;
+    expect(sale.receiptNumber, 'CS-0001');
+    expect(sale.totalIdr, 30000);
+    expect(await db.select(db.sales).get(), hasLength(1));
+    expect(await db.select(db.saleLines).get(), hasLength(2));
+
+    // A save repeated after its commit, whatever it carries, returns the
+    // committed sale.
+    final again = await store.save(
+      id: sale.id,
+      createdAt: DateTime(2030),
+      lines: const [],
+      cashTenderedIdr: 1,
+    );
+    expect(again.receiptNumber, 'CS-0001');
+    expect(again.cashTenderedIdr, 50000);
+    expect(again.lines, hasLength(2));
+    expect(await db.select(db.sales).get(), hasLength(1));
+  });
+}

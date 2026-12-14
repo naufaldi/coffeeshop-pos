@@ -1,5 +1,6 @@
 import 'package:coffeeshop_pos/app.dart';
 import 'package:coffeeshop_pos/services/fake_services.dart';
+import 'package:coffeeshop_pos/services/local_store.dart';
 import 'package:coffeeshop_pos/services/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -123,7 +124,7 @@ void main() {
     await tester.tap(find.byKey(const Key('cash-50000')));
     await tester.pumpAndSettle();
 
-    (services.store as InMemorySaleStore).failNextSave = true;
+    (services.store as DriftSaleStore).failNextWrite = true;
     await tester.tap(find.byKey(const Key('save-sale')));
     await tester.pumpAndSettle();
     expect(find.text('Gagal menyimpan'), findsOneWidget);

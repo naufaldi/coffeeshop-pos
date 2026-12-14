@@ -103,14 +103,23 @@ class SyncStatus extends StatelessWidget {
           };
     return Padding(
       padding: const EdgeInsetsDirectional.only(end: 8),
-      child: PaymentSyncBadge.connection(
-        key: const Key('sync-status'),
-        online: register.online,
-        pending: pending,
-        syncing: register.syncing,
-        label: short,
-        onPressed: () => showSyncSheet(context),
-      ),
+      // Local-only: sales stay on this tablet, so the badge says so and
+      // makes no connection or sync claim.
+      child: !register.syncEnabled
+          ? PaymentSyncBadge(
+              PaymentSyncState.savedOnDevice,
+              key: const Key('sync-status'),
+              label: compact ? 'Di perangkat' : null,
+              onPressed: () => showSyncSheet(context),
+            )
+          : PaymentSyncBadge.connection(
+              key: const Key('sync-status'),
+              online: register.online,
+              pending: pending,
+              syncing: register.syncing,
+              label: short,
+              onPressed: () => showSyncSheet(context),
+            ),
     );
   }
 }

@@ -212,7 +212,7 @@ These are proposed exact pins, checked against npm/pub.dev or the matching Flutt
 | Area | Exact choice | Reason |
 | --- | --- | --- |
 | Android UI | Flutter **3.44.6**, bundled Dart **3.12.2**, [`rakit_ui` **0.10.0**](https://github.com/naufaldi/flutter_ui_payment/tree/v0.10.0) (git tag until it reaches pub.dev) | Matches the Rakit baseline; reuse IDR, navigation, collection, checkout and payment recovery patterns without forking the kit. Flutter SDK tools provide `flutter_test` and `integration_test`. |
-| Local storage | `drift` **2.35.4**, `drift_flutter` **0.3.1**, `drift_dev` **2.35.3**, `build_runner` **2.17.1** | Typed SQLite, transactions, numbered schema versions and migration tests. SQLite runtime is resolved and pinned in the Dart lockfile; no separately installed system SQLite required. |
+| Local storage | `drift` **2.35.4**, `drift_flutter` **0.3.1**, `drift_dev` **2.35.3**, `build_runner` **2.15.1** (2.16.2 and later need Dart 3.13) | Typed SQLite, transactions, numbered schema versions and migration tests. SQLite runtime is resolved and pinned in the Dart lockfile; no separately installed system SQLite required. |
 | Mobile HTTP and sync | `http` **1.6.0**; app-owned Drift outbox | Small transport surface and explicit retry/persistence rules; no generic sync framework or correctness dependency on a background scheduler. |
 | Android capability storage | `flutter_secure_storage` **11.2.0** | Store the guest cloud capability separately from synthetic receipt data; never persist secrets in normal SQLite. Clerk manages its own session lifecycle. |
 | Fake QR drawing | `qr_flutter` **4.1.0** | Render a non-payment QR string with the demo label; no payment SDK. |

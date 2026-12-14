@@ -39,10 +39,11 @@ class HistoryScreen extends StatelessWidget {
                       label: 'Penjualan kunjungan ini',
                       valueText: '${todays.length}',
                     ),
-                    PaymentPropertyListItem(
-                      label: 'Belum tersinkron',
-                      valueText: '${register.pendingSales.length}',
-                    ),
+                    if (register.syncEnabled)
+                      PaymentPropertyListItem(
+                        label: 'Belum tersinkron',
+                        valueText: '${register.pendingSales.length}',
+                      ),
                   ],
                 ),
                 // Two columns of receipts on the tablet; one at large text,

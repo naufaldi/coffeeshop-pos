@@ -57,6 +57,7 @@ class ReceiptScreen extends StatelessWidget {
     final (tone, icon, title, message) = _syncCopy(
       sale.syncState,
       online: register.online,
+      syncEnabled: register.syncEnabled,
     );
     final status = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -155,12 +156,15 @@ class ReceiptScreen extends StatelessWidget {
 (StatusTone, IconData, String, String) _syncCopy(
   SyncState state, {
   required bool online,
+  required bool syncEnabled,
 }) => switch (state) {
   SyncState.savedOnDevice => (
     StatusTone.warning,
     Icons.phone_android,
     'Tersimpan di perangkat',
-    online
+    !syncEnabled
+        ? 'Penjualan ini sah dan tersimpan di tablet ini saja.'
+        : online
         ? 'Penjualan ini sah dan menunggu giliran sinkron.'
         : 'Penjualan ini sah. Akan disinkronkan otomatis saat online.',
   ),

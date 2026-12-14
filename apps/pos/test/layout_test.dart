@@ -1,5 +1,7 @@
 import 'package:coffeeshop_pos/app.dart';
 import 'package:coffeeshop_pos/services/fake_services.dart';
+import 'package:coffeeshop_pos/services/local_store.dart';
+import 'package:drift/native.dart';
 import 'package:coffeeshop_pos/ui/sync_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,7 +32,8 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      final services = fakeServices(syncLatency: Duration.zero);
+      // The app as it ships: Drift storage, local-only.
+      final services = localServices(LocalDatabase(NativeDatabase.memory()));
 
       Future<void> tap(Key key) async {
         await tester.ensureVisible(find.byKey(key));
@@ -109,8 +112,6 @@ void main() {
       await tester.pumpAndSettle();
       await tap(const Key('sync-status'));
       expect(find.byType(SyncSheet), findsOneWidget);
-      (services.connectivity as FakeConnectivity).value = true;
-      await tester.pumpAndSettle();
       Navigator.of(tester.element(find.byType(SyncSheet))).pop();
       await tester.pumpAndSettle();
       await tester.tap(find.text('Demo').last);

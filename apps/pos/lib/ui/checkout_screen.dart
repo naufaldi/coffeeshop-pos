@@ -211,7 +211,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 key: const Key('save-sale'),
                 label: 'Simpan penjualan',
                 size: tablet ? PaymentSize.large : PaymentSize.medium,
-                onPressed: cash == null || short || total == 0
+                onPressed:
+                    cash == null || short || total == 0 || register.saving
                     ? null
                     : () => save(register),
               ),
