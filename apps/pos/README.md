@@ -50,4 +50,4 @@ flutter drive --driver=test_driver/integration_driver.dart \
 # the device (adb shell cmd window user-rotation lock 1), then checks the cart.
 ```
 
-`test/layout_test.dart` runs the flow at phone 200%, phone landscape (100% and 200%), tablet landscape 200% and tablet portrait, and fails on overflow or a tap that misses its target.
+`test/layout_test.dart` runs the flow at phone 200%, phone landscape (100% and 200%), tablet landscape 200% and tablet portrait, and fails on overflow or a tap that misses its target. `test/tablet_accessibility_test.dart` rotates a tablet mid-order at 100% and 200% text, types short cash at 200% with the keyboard up, and checks that every tap target is at least 48 dp.
