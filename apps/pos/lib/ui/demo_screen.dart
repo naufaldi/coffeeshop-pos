@@ -65,14 +65,18 @@ class DemoScreen extends StatelessWidget {
                           final recorded = register.sales
                               .where((s) => !s.isExample)
                               .length;
+                          final unsynced =
+                              register.pendingSales.length +
+                              register.refusedCount;
                           final ok = await showPaymentConfirmDialog(
                             context,
                             title: 'Reset demo?',
                             message:
                                 '$recorded penjualan yang tercatat di tablet '
                                 'ini dan pesanan yang sedang berjalan akan '
-                                'dihapus permanen. Riwayat contoh '
-                                'dikembalikan.',
+                                'dihapus permanen'
+                                '${register.syncEnabled && unsynced > 0 ? ', termasuk $unsynced yang belum tersinkron dan tidak akan dikirim' : ''}. '
+                                'Riwayat contoh dikembalikan.',
                             confirmLabel: 'Hapus dan reset',
                             destructive: true,
                           );

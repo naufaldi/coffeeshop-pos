@@ -53,11 +53,16 @@ enum SyncState {
   /// Committed on this device, waiting for a connection.
   savedOnDevice,
 
-  /// An upload with this sale's stable ID is in flight.
+  /// An upload with this sale's stable ID is in flight. Shown while a batch
+  /// is out; never stored.
   syncing,
 
   /// The server acknowledged this sale ID.
   synced,
+
+  /// The server refused this sale for good (conflict or a validation
+  /// reason). The receipt stays valid on the tablet; nothing retries it.
+  needsAttention,
 }
 
 class Sale {
@@ -68,6 +73,7 @@ class Sale {
     required this.lines,
     required this.cashTenderedIdr,
     this.syncState = SyncState.savedOnDevice,
+    this.syncIssue,
     this.isExample = false,
   });
 
@@ -78,6 +84,10 @@ class Sale {
   final List<SaleLine> lines;
   final int cashTenderedIdr;
   final SyncState syncState;
+
+  /// The server's code when [syncState] is [SyncState.needsAttention], such
+  /// as `conflict` or `price_mismatch`.
+  final String? syncIssue;
 
   /// Bundled demo history, not a sale rung up in this visit.
   final bool isExample;
@@ -93,6 +103,7 @@ class Sale {
     lines: lines,
     cashTenderedIdr: cashTenderedIdr,
     syncState: syncState ?? this.syncState,
+    syncIssue: syncIssue,
     isExample: isExample,
   );
 }

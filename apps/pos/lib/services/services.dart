@@ -1,12 +1,13 @@
 /// Ports the register depends on. The app stores sales in Drift
-/// ([local_store.dart]) and runs local-only; the Worker sync client and Clerk
-/// plug in behind the same interfaces later.
+/// ([local_store.dart]) and runs local-only unless test sync is configured
+/// ([sync_client.dart]); Clerk plugs in behind the same interfaces later.
 library;
 
 import 'package:flutter/foundation.dart';
 
 import '../domain/models.dart';
 import 'fixture.dart';
+import 'sync_client.dart';
 
 /// The bundled, versioned catalog fixture. Never a network call.
 abstract interface class CatalogSource {
@@ -37,13 +38,61 @@ abstract interface class SaleStore {
   Future<void> reset();
 }
 
-/// Uploads saved sales by their stable IDs. Returns the IDs the server
-/// acknowledged; an exact replay is acknowledged again, not duplicated.
+/// The Worker's guest API (`services/api`). Whole-request failures throw
+/// [SyncFailure].
 abstract interface class SyncGateway {
-  Future<Set<String>> upload(List<Sale> sales);
+  /// Attaches the local visit; returns the sandbox ID. Retrying the same
+  /// [bootstrapId] returns the same sandbox.
+  Future<String> attach({
+    required String capability,
+    required String bootstrapId,
+    required String visitId,
+  });
+
+  /// Sends frozen sale payloads; one result per payload, in order.
+  Future<List<UploadResult>> upload({
+    required String capability,
+    required String sandboxId,
+    required String visitId,
+    required List<String> payloads,
+  });
+
+  /// Revokes the sandbox; repeating it is harmless.
+  Future<void> revoke({required String capability, required String sandboxId});
 }
 
-/// Whether the device can reach the cloud right now.
+/// The server's answer for one sale: accepted (also for an exact replay), or
+/// refused for good with [issue] such as `conflict` or `price_mismatch`.
+class UploadResult {
+  const UploadResult.accepted(this.saleId) : issue = null;
+  const UploadResult.refused(this.saleId, String this.issue);
+
+  final String saleId;
+  final String? issue;
+}
+
+/// A whole request failed. [retryable] failures (no connection, timeout,
+/// throttled, unavailable) are retried with the same IDs and payloads; the
+/// rest stop sync for the visit or the sale and are shown.
+class SyncFailure implements Exception {
+  const SyncFailure(this.code, {required this.retryable, this.retryAfter});
+
+  final String code;
+  final bool retryable;
+  final Duration? retryAfter;
+
+  @override
+  String toString() => 'SyncFailure($code)';
+}
+
+/// Secure storage for each visit's guest capability. Never SQLite.
+abstract interface class CapabilityVault {
+  Future<String?> read(String visitId);
+  Future<void> write(String visitId, String capability);
+  Future<void> delete(String visitId);
+}
+
+/// Whether the device has a network connection right now.
 abstract interface class Connectivity implements ValueListenable<bool> {}
 
 /// Generates stable sale IDs before the local commit.
@@ -64,7 +113,7 @@ class RegisterServices {
 
   /// Null in local-only mode: sales stay on the device and nothing claims to
   /// be synced.
-  final SyncGateway? sync;
+  final CloudSync? sync;
   final Connectivity connectivity;
   final SaleIdFactory newSaleId;
   final DateTime Function() clock;

@@ -1,0 +1,259 @@
+// Runs the tablet's sync code against the real Worker on local D1.
+// Skipped unless an API is given:
+//
+//   (cd services/api && pnpm db:migrate:local && pnpm dev)
+//   flutter test test/live_sync_test.dart \
+//     --dart-define=LIVE_SYNC_API=http://127.0.0.1:8787/v1
+//
+// A proxy in front of the Worker drops or holds replies after the Worker has
+// answered, so the server has committed what the tablet never hears about.
+// The test prints its sale IDs so D1 can be checked afterwards.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:coffeeshop_pos/domain/models.dart';
+import 'package:coffeeshop_pos/register/register_controller.dart';
+import 'package:coffeeshop_pos/services/fake_services.dart';
+import 'package:coffeeshop_pos/services/local_store.dart';
+import 'package:coffeeshop_pos/services/services.dart';
+import 'package:coffeeshop_pos/services/sync_client.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _api = String.fromEnvironment('LIVE_SYNC_API');
+
+/// Forwards to the Worker. [dropNextSync] closes the connection after the
+/// Worker answered a sync; [holdSync] keeps sync replies until completed.
+class _Proxy {
+  _Proxy(this.upstream);
+
+  final Uri upstream;
+  late final HttpServer _server;
+  final _client = HttpClient();
+  bool dropNextSync = false;
+  Completer<void>? holdSync;
+  int syncRequests = 0;
+
+  Uri get base => Uri.parse('http://127.0.0.1:${_server.port}/v1/');
+
+  Future<void> start() async {
+    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    _server.listen(_handle);
+  }
+
+  Future<void> _handle(HttpRequest request) async {
+    final body = await request.fold<List<int>>([], (a, b) => a..addAll(b));
+    final path = request.uri.path.replaceFirst('/v1/', '');
+    final out = await _client.openUrl(request.method, upstream.resolve(path));
+    request.headers.forEach((name, values) {
+      if (name == 'host' || name == 'content-length') return;
+      for (final v in values) {
+        out.headers.add(name, v);
+      }
+    });
+    out.add(body);
+    final reply = await out.close();
+    final replyBody = await reply.fold<List<int>>([], (a, b) => a..addAll(b));
+    final isSync = path.endsWith('cash-sales:sync');
+    if (isSync) {
+      syncRequests++;
+      await holdSync?.future;
+      if (dropNextSync) {
+        dropNextSync = false;
+        final socket = await request.response.detachSocket(writeHeaders: false);
+        socket.destroy();
+        return;
+      }
+    }
+    request.response.statusCode = reply.statusCode;
+    reply.headers.forEach((name, values) {
+      if (name == 'content-length' ||
+          name == 'transfer-encoding' ||
+          name == 'content-encoding') {
+        return;
+      }
+      for (final v in values) {
+        request.response.headers.add(name, v);
+      }
+    });
+    request.response.add(replyBody);
+    await request.response.close();
+  }
+
+  Future<void> close() async {
+    await _server.close(force: true);
+    _client.close(force: true);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  // The test binding fakes HTTP; this test talks to the real Worker.
+  HttpOverrides.global = null;
+
+  late File dbFile;
+  late _Proxy proxy;
+  late MemoryCapabilityVault vault;
+  late FakeConnectivity connection;
+
+  setUp(() async {
+    final dir = Directory.systemTemp.createTempSync('pos-live');
+    dbFile = File('${dir.path}/coffeeshop_pos.sqlite');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    proxy = _Proxy(Uri.parse(_api.endsWith('/') ? _api : '$_api/'));
+    await proxy.start();
+    addTearDown(proxy.close);
+    vault = MemoryCapabilityVault();
+    connection = FakeConnectivity();
+  });
+
+  /// A fresh app process on [dbFile] with the real HTTP gateway.
+  Future<(RegisterController, LocalDatabase)> launch() async {
+    final db = LocalDatabase(NativeDatabase(dbFile));
+    final register = RegisterController(
+      syncedServices(
+        db,
+        gateway: HttpSyncGateway(proxy.base),
+        vault: vault,
+        connectivity: connection,
+      ),
+    );
+    await register.load();
+    register.enterAsGuest();
+    return (register, db);
+  }
+
+  Future<void> close(RegisterController r, LocalDatabase db) async {
+    r.dispose();
+    await db.close();
+  }
+
+  Future<void> settle(RegisterController r) async {
+    for (var i = 0; i < 400; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+      if (!r.syncing) return;
+    }
+    fail('sync did not finish');
+  }
+
+  Future<Sale> sell(RegisterController r, List<String> items, int cash) async {
+    for (final id in items) {
+      r.add(id);
+    }
+    return (await r.checkoutCash(cash))!;
+  }
+
+  DriftSaleStore store(RegisterController r) => r.services.sync!.store;
+
+  test('lost reply, second sale offline, restart, retry: one server copy each, '
+      'same local receipts, synced', () async {
+    var (register, db) = await launch();
+    final first = await sell(register, [
+      'es-kopi-susu',
+      'es-kopi-susu',
+      'roti-bakar-cokelat',
+    ], 50000);
+    expect(first.totalIdr, 48000);
+
+    proxy.dropNextSync = true;
+    connection.value = true;
+    await settle(register);
+    expect(proxy.syncRequests, 1, reason: 'the Worker got the batch');
+    expect(register.saleById(first.id)!.syncState, SyncState.savedOnDevice);
+
+    connection.value = false;
+    final second = await sell(register, ['kopi-tubruk'], 20000);
+    expect(second.receiptNumber, 'CS-0002');
+    final visit = (await store(register).activeVisit())!;
+    await close(register, db);
+
+    (register, db) = await launch();
+    connection.value = true;
+    await settle(register);
+    expect(register.saleById(first.id)!.receiptNumber, 'CS-0001');
+    expect(register.saleById(first.id)!.syncState, SyncState.synced);
+    expect(register.saleById(second.id)!.syncState, SyncState.synced);
+    expect(await db.select(db.uploadQueue).get(), isEmpty);
+
+    // Another visit's credential cannot read or write this sandbox.
+    final gateway = HttpSyncGateway(proxy.base);
+    final stranger = newCapability(Random.secure());
+    await expectLater(
+      gateway.upload(
+        capability: stranger,
+        sandboxId: visit.sandboxId!,
+        visitId: visit.visitId,
+        payloads: [jsonEncode(salePayload(first, first.createdAt.toUtc()))],
+      ),
+      throwsA(
+        isA<SyncFailure>()
+            .having((f) => f.code, 'code', 'unauthorized')
+            .having((f) => f.retryable, 'retryable', false),
+      ),
+    );
+    // ignore: avoid_print
+    print(
+      'LIVE lost-reply sandbox=${visit.sandboxId} '
+      'sales=${first.id},${second.id}',
+    );
+    await close(register, db);
+  }, skip: _api.isEmpty ? 'set --dart-define=LIVE_SYNC_API' : false);
+
+  test(
+    'a reply that lands after a confirmed reset cannot touch the new visit',
+    () async {
+      final (register, db) = await launch();
+      await sell(register, ['americano'], 20000);
+      connection.value = true;
+      await settle(register);
+
+      proxy.holdSync = Completer();
+      final held = await sell(register, ['cappuccino'], 30000);
+      for (var i = 0; i < 200 && proxy.syncRequests < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+      expect(proxy.syncRequests, 2, reason: 'the second batch is out');
+      final old = (await store(register).activeVisit())!;
+
+      expect(await register.resetDemo(), isTrue);
+      await register.services.sync!.pendingRevoke;
+      expect(await db.select(db.uploadQueue).get(), isEmpty);
+      connection.value = false;
+      final fresh = await sell(register, ['pisang-goreng'], 15000);
+      expect(fresh.receiptNumber, 'CS-0001');
+
+      proxy.holdSync!.complete();
+      proxy.holdSync = null;
+      await settle(register);
+      expect(register.saleById(held.id), isNull);
+      expect(register.saleById(fresh.id)!.syncState, SyncState.savedOnDevice);
+      expect(register.syncIssue, isNull);
+
+      connection.value = true;
+      await settle(register);
+      expect(register.saleById(fresh.id)!.syncState, SyncState.synced);
+      final now = (await store(register).activeVisit())!;
+      expect(now.generation, old.generation + 1);
+      expect(now.sandboxId, isNot(old.sandboxId));
+
+      // The old sandbox is revoked; its capability gets nothing more.
+      await expectLater(
+        HttpSyncGateway(proxy.base).attach(
+          capability: (await vault.read(now.visitId))!,
+          bootstrapId: old.bootstrapId!,
+          visitId: now.visitId,
+        ),
+        throwsA(isA<SyncFailure>()),
+      );
+      // ignore: avoid_print
+      print(
+        'LIVE reset old=${old.sandboxId} new=${now.sandboxId} '
+        'held=${held.id} fresh=${fresh.id}',
+      );
+      await close(register, db);
+    },
+    skip: _api.isEmpty ? 'set --dart-define=LIVE_SYNC_API' : false,
+  );
+}

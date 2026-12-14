@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
 import '../domain/models.dart';
 import '../services/services.dart';
+import '../services/sync_client.dart';
 
 enum RegisterSection { menu, history, demo }
 
@@ -12,6 +14,9 @@ enum RegisterSection { menu, history, demo }
 class RegisterController extends ChangeNotifier {
   RegisterController(this.services) {
     services.connectivity.addListener(_onConnectivityChanged);
+    if (services.sync != null) {
+      _lifecycle = AppLifecycleListener(onResume: () => unawaited(syncNow()));
+    }
   }
 
   final RegisterServices services;
@@ -39,9 +44,6 @@ class RegisterController extends ChangeNotifier {
   /// The fixture's labelled example receipts, shown after recorded sales.
   List<Sale> _examples = const [];
 
-  /// Bumped by reset; a sync reply from an older generation is ignored.
-  int _generation = 0;
-
   bool get online => services.connectivity.value;
 
   /// False in local-only mode, where nothing is uploaded or called synced.
@@ -57,8 +59,17 @@ class RegisterController extends ChangeNotifier {
   }
 
   Future<void> _reloadSales() async {
-    sales = [...await services.store.loadAll(), ..._examples];
+    sales = _showSyncing([...await services.store.loadAll(), ..._examples]);
   }
+
+  /// While a batch is out, queued sales read as syncing; the store keeps
+  /// them as saved on the device until the server acknowledges them.
+  List<Sale> _showSyncing(List<Sale> list) => [
+    for (final s in list)
+      syncing && !s.isExample && s.syncState == SyncState.savedOnDevice
+          ? s.copyWith(syncState: SyncState.syncing)
+          : s,
+  ];
 
   void enterAsGuest() {
     guestStarted = true;
@@ -172,88 +183,120 @@ class RegisterController extends ChangeNotifier {
 
   // Sync
 
+  /// Saved on this tablet and waiting for the server; refused sales are
+  /// counted in [refusedCount] instead, since retrying cannot help them.
   List<Sale> get pendingSales => [
     for (final s in sales)
-      if (!s.isExample && s.syncState != SyncState.synced) s,
+      if (!s.isExample &&
+          (s.syncState == SyncState.savedOnDevice ||
+              s.syncState == SyncState.syncing))
+        s,
   ];
 
-  /// Uploads queued sales once. A failed or partial batch stays queued for
-  /// the next reconnect or manual retry; backoff arrives with the real
-  /// client.
+  int get refusedCount => sales
+      .where((s) => !s.isExample && s.syncState == SyncState.needsAttention)
+      .length;
+
+  /// Why this visit stopped syncing (denied, expired, revoked), or null.
+  /// Cash keeps working; receipts stay on the tablet until reset.
+  String? syncIssue;
+
+  Timer? _retryTimer;
+  int _failures = 0;
+  final Random _jitter = Random();
+  AppLifecycleListener? _lifecycle;
+
+  /// Capped exponential backoff with full jitter: up to 2 s, 4 s, … 60 s.
+  Duration _backoff() {
+    final cap = min(60000, 2000 * pow(2, min(_failures - 1, 5)).toInt());
+    return Duration(milliseconds: 500 + _jitter.nextInt(cap));
+  }
+
+  /// Runs one sync pass: attaches the visit if needed and uploads the queue
+  /// in bounded batches. Triggered by guest start, a save, reconnect,
+  /// returning to the foreground and **Sinkronkan sekarang**; a temporary
+  /// failure schedules one retry with backoff. Never blocks checkout.
   Future<void> syncNow() async {
-    final pending = pendingSales;
-    final gateway = services.sync;
-    if (gateway == null || !online || syncing || pending.isEmpty) return;
-    final generation = _generation;
-    bool current() => generation == _generation;
-    syncing = true;
-    var acked = <String>{};
-    try {
-      for (final s in pending) {
-        await services.store.updateSyncState(s.id, SyncState.syncing);
-      }
-      if (!current()) return;
-      await _reloadSales();
-      notifyListeners();
-      try {
-        acked = await gateway.upload(pending);
-      } catch (_) {
-        // Transient: the sales stay queued with the same IDs.
-      }
-      if (!current()) return; // reset while uploading: ignore the reply
-      for (final s in pending) {
-        await services.store.updateSyncState(
-          s.id,
-          acked.contains(s.id) ? SyncState.synced : SyncState.savedOnDevice,
-        );
-      }
-      if (!current()) return;
-      await _reloadSales();
-    } catch (_) {
-      // A storage error leaves the sales queued; the next trigger retries.
-    } finally {
-      if (current()) {
-        syncing = false;
-        notifyListeners();
-      }
+    final cloud = services.sync;
+    if (cloud == null ||
+        !guestStarted ||
+        !online ||
+        syncing ||
+        syncIssue != null) {
+      return;
     }
-    // Sales saved during this upload go in a follow-up batch, but only after
-    // a fully acknowledged batch, so a failing server is not hammered.
-    final uploaded = {for (final s in pending) s.id};
-    if (current() &&
-        acked.containsAll(uploaded) &&
-        pendingSales.any((s) => !uploaded.contains(s.id))) {
+    _retryTimer?.cancel();
+    syncing = true;
+    sales = _showSyncing(sales);
+    notifyListeners();
+    SyncRunResult result;
+    try {
+      result = await cloud.run();
+    } catch (_) {
+      // A storage error: everything stays queued for the next trigger.
+      result = SyncRunResult.retry;
+    }
+    syncing = false;
+    switch (result) {
+      case SyncRunResult.done || SyncRunResult.stopped:
+        _failures = 0;
+      case SyncRunResult.retry:
+        _failures++;
+        final wait = cloud.retryAfter ?? _backoff();
+        _retryTimer = Timer(wait, () => unawaited(syncNow()));
+      case SyncRunResult.superseded:
+        break;
+    }
+    try {
+      syncIssue = await cloud.visitIssue();
+      await _reloadSales();
+    } catch (_) {}
+    notifyListeners();
+    // A sale saved while the batch was out goes up right away.
+    if (result == SyncRunResult.done && pendingSales.isNotEmpty) {
       unawaited(syncNow());
     }
   }
 
   void _onConnectivityChanged() {
     notifyListeners();
-    unawaited(syncNow());
+    if (online) {
+      _failures = 0;
+      unawaited(syncNow());
+    }
   }
 
-  /// Deletes the sales recorded on this tablet and the current order, and
-  /// starts a fresh visit with the fixture's example history. Returns false,
-  /// changing nothing, when the delete fails.
+  /// Deletes the sales recorded on this tablet, their queued uploads and the
+  /// current order, and starts a fresh visit with the fixture's example
+  /// history. A reply for the old visit can no longer change anything.
+  /// Returns false, changing nothing, when the delete fails.
   Future<bool> resetDemo() async {
     try {
-      await services.store.reset();
+      if (services.sync case final cloud?) {
+        await cloud.reset();
+      } else {
+        await services.store.reset();
+      }
     } catch (_) {
       return false;
     }
-    _generation++;
-    syncing = false;
+    _retryTimer?.cancel();
+    _failures = 0;
+    syncIssue = null;
     _cart.clear();
     _pendingSaleId = null;
     saveError = null;
     sales = _examples;
     section = RegisterSection.menu;
     notifyListeners();
+    unawaited(syncNow());
     return true;
   }
 
   @override
   void dispose() {
+    _retryTimer?.cancel();
+    _lifecycle?.dispose();
     services.connectivity.removeListener(_onConnectivityChanged);
     super.dispose();
   }

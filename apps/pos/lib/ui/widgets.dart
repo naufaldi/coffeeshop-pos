@@ -50,6 +50,7 @@ class SyncBadge extends StatelessWidget {
     SyncState.savedOnDevice => PaymentSyncState.savedOnDevice,
     SyncState.syncing => PaymentSyncState.syncing,
     SyncState.synced => PaymentSyncState.synced,
+    SyncState.needsAttention => PaymentSyncState.needsAttention,
   });
 }
 

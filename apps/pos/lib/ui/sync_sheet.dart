@@ -61,7 +61,9 @@ class SyncSheet extends StatelessWidget {
         ),
       );
     }
-    final synced = recorded - pending;
+    final refused = register.refusedCount;
+    final synced = recorded - pending - refused;
+    final issue = register.syncIssue;
     return PaymentSheet(
       header: PaymentSheetHeader(
         title: 'Status sinkronisasi',
@@ -71,7 +73,16 @@ class SyncSheet extends StatelessWidget {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!register.online)
+          if (issue != null)
+            PaymentBanner(
+              tone: StatusTone.danger,
+              icon: Icons.cloud_off_outlined,
+              title: 'Sinkronisasi berhenti',
+              message:
+                  'Server menolak kunjungan ini ($issue). Kasir tetap jalan; '
+                  'penjualan tetap di tablet ini sampai reset demo.',
+            )
+          else if (!register.online)
             const PaymentBanner(
               tone: StatusTone.warning,
               icon: Icons.cloud_off_outlined,
@@ -86,11 +97,19 @@ class SyncSheet extends StatelessWidget {
             )
           else
             PaymentBanner(
-              tone: pending == 0 ? StatusTone.success : StatusTone.warning,
+              tone: pending == 0 && refused == 0
+                  ? StatusTone.success
+                  : StatusTone.warning,
               icon: Icons.cloud_done_outlined,
-              title: pending == 0
-                  ? 'Semua penjualan tersinkron'
-                  : '$pending menunggu sinkron',
+              title: pending > 0
+                  ? '$pending menunggu sinkron'
+                  : refused > 0
+                  ? '$refused penjualan ditolak server'
+                  : 'Semua penjualan tersinkron',
+              message: refused > 0
+                  ? 'Buka struknya di Riwayat untuk alasannya. Struk tetap '
+                        'sah di tablet ini.'
+                  : null,
             ),
           SizedBox(height: theme.space(PaymentSpace.block)),
           PaymentPropertyList(
@@ -107,6 +126,11 @@ class SyncSheet extends StatelessWidget {
                 label: 'Tersinkron',
                 valueText: '$synced',
               ),
+              if (refused > 0)
+                PaymentPropertyListItem(
+                  label: 'Ditolak server',
+                  valueText: '$refused',
+                ),
             ],
           ),
           if (connectivity is FakeConnectivity) ...[
@@ -121,7 +145,8 @@ class SyncSheet extends StatelessWidget {
       ),
       footer: PaymentButton(
         label: 'Sinkronkan sekarang',
-        onPressed: register.online && pending > 0 && !register.syncing
+        onPressed:
+            register.online && pending > 0 && !register.syncing && issue == null
             ? register.syncNow
             : null,
       ),

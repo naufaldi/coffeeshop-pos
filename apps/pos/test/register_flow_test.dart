@@ -97,10 +97,12 @@ void main() {
     (services.connectivity as FakeConnectivity).value = true;
     await tester.pump();
     expect(find.text('Sinkron…'), findsOneWidget);
+    // Attach the visit, then upload.
+    await tester.pump(_syncLatency);
     await tester.pump(_syncLatency);
     await tester.pumpAndSettle();
     expect(find.text('Online'), findsOneWidget);
-    expect((services.sync as FakeSyncGateway).accepted, hasLength(1));
+    expect((services.sync!.gateway as FakeSyncGateway).accepted, hasLength(1));
 
     // The passive footer opens the same receipt as the title or amount.
     final footer = find.descendant(

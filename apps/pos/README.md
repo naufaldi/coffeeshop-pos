@@ -2,7 +2,11 @@
 
 A clickable Flutter register built with [Rakit UI 0.12.0](https://github.com/naufaldi/flutter_ui_payment/releases/tag/v0.12.0), pinned to the Git tag `v0.12.0`. The look follows [DESIGN.md](../../DESIGN.md). It covers the whole guest flow: launch, **Coba Coffeeshop**, the menu, the cart, cash checkout with change, the receipt, sales history and the local storage status.
 
-The menu and example receipts come from the bundled fixture (`assets/catalog.v1.json`, a copy of [`fixtures/catalog.v1.json`](../../fixtures/README.md)). Cash sales are stored in the tablet's SQLite database through Drift (`lib/services/local_store.dart`): one transaction commits the sale, its receipt number and its frozen lines, so a receipt survives a force-stop and a failed write leaves nothing behind. The app runs local-only: nothing is uploaded and nothing claims to be synced. An unfinished order is kept through rotation but not through a restart. There is no network, Clerk key or real payment yet; the Worker sync client plugs in behind `SyncGateway` in `lib/services/services.dart`.
+The menu and example receipts come from the bundled fixture (`assets/catalog.v1.json`, a copy of [`fixtures/catalog.v1.json`](../../fixtures/README.md)). Cash sales are stored in the tablet's SQLite database through Drift (`lib/services/local_store.dart`): one transaction commits the sale, its receipt number and its frozen lines, so a receipt survives a force-stop and a failed write leaves nothing behind. By default the app runs local-only: nothing is uploaded and nothing claims to be synced. An unfinished order is kept through rotation but not through a restart. There is no Clerk key or real payment yet.
+
+### Test sync
+
+Build with `--dart-define=SYNC_API_URL=http://10.0.2.2:8787/v1` to sync with the local Worker in [services/api](../../services/api/README.md). Each sale then commits its receipt and an upload-queue entry holding the exact payload in one transaction (`lib/services/local_store.dart`). `lib/services/sync_client.dart` creates the guest visit (a random visit ID and a 256-bit capability kept in Android secure storage, never SQLite), attaches it with a persisted UUIDv7 bootstrap ID, and uploads the queue in batches of up to 10 on guest start, after a save, on reconnect, on returning to the app and on **Sinkronkan sekarang**. Temporary failures back off with jitter up to 60 s; denied, expired and refused results are shown and not retried. **Tersinkron** appears only after the server acknowledges the sale for the active visit. Reset deletes sales and queue and starts a new visit generation in one transaction, then revokes the old sandbox if it can. See [fault scenarios](../../docs/fault-scenarios.md) for the scripts.
 
 ## Run it on an Android emulator
 
@@ -31,8 +35,8 @@ Rotate the emulator mid-order: the cart stays. Landscape phones get Rakit's rail
 | Path | What it holds |
 | --- | --- |
 | `lib/domain/models.dart` | Catalog items, sale lines, sales and sync state; integer rupiah |
-| `lib/services/` | Service interfaces, the fixture loader, the Drift store (`local_store.dart`, generated `local_store.g.dart`) and the simulated sync gateway used by sync tests |
-| `drift_schemas/` | Exported schema per version, for migration tests |
+| `lib/services/` | Service interfaces, the fixture loader, the Drift store and upload queue (`local_store.dart`, generated `local_store.g.dart`), the sync client and device adapters (`sync_client.dart`), and the simulated server used by tests |
+| `drift_schemas/` | Exported schema per version; `test/generated_migrations/` is generated from it for the upgrade test |
 | `lib/register/register_controller.dart` | Cart, checkout, history and sync for one visit |
 | `lib/ui/` | Screens: launch, shell, menu and cart, checkout, receipt, history, demo, sync sheet |
 
@@ -43,6 +47,7 @@ After changing the tables in `lib/services/local_store.dart`, bump `schemaVersio
 ```sh
 dart run build_runner build
 dart run drift_dev schema dump lib/services/local_store.dart drift_schemas/
+dart run drift_dev schema generate --data-classes --companions drift_schemas/ test/generated_migrations/
 ```
 
 ```sh
@@ -58,4 +63,4 @@ flutter drive --driver=test_driver/integration_driver.dart \
 # the device (adb shell cmd window user-rotation lock 1), then checks the cart.
 ```
 
-`test/local_storage_test.dart` restarts the app on a real SQLite file to check receipt recovery, the rollback of failed saves and resets, double taps and reset. `test/catalog_fixture_test.dart` fails when the bundled catalog differs from `fixtures/`. `test/layout_test.dart` runs the flow at phone 200%, phone landscape (100% and 200%), tablet landscape 200% and tablet portrait, and fails on overflow or a tap that misses its target. `test/tablet_accessibility_test.dart` rotates a tablet mid-order at 100% and 200% text, types short cash at 200% with the keyboard up, and checks that every tap target is at least 48 dp.
+`test/local_storage_test.dart` restarts the app on a real SQLite file to check receipt recovery, the rollback of failed saves and resets, double taps and reset. `test/catalog_fixture_test.dart` fails when the bundled catalog differs from `fixtures/`. `test/layout_test.dart` runs the flow at phone 200%, phone landscape (100% and 200%), tablet landscape 200% and tablet portrait, and fails on overflow or a tap that misses its target. `test/tablet_accessibility_test.dart` rotates a tablet mid-order at 100% and 200% text, types short cash at 200% with the keyboard up, and checks that every tap target is at least 48 dp. `test/sync_test.dart` covers the upload queue, lost replies, restarts, refusals, late replies after reset, the v1 upgrade and backoff with an in-memory server; `test/live_sync_test.dart` runs the same scripts against the real Worker when given `--dart-define=LIVE_SYNC_API=http://127.0.0.1:8787/v1`.

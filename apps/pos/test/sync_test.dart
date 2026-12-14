@@ -1,47 +1,417 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:coffeeshop_pos/domain/models.dart';
 import 'package:coffeeshop_pos/register/register_controller.dart';
 import 'package:coffeeshop_pos/services/fake_services.dart';
 import 'package:coffeeshop_pos/services/local_store.dart';
 import 'package:coffeeshop_pos/services/services.dart';
+import 'package:coffeeshop_pos/services/sync_client.dart';
 import 'package:drift/native.dart';
+import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _FailingGateway implements SyncGateway {
-  int calls = 0;
+import 'generated_migrations/schema.dart';
+import 'generated_migrations/schema_v1.dart' as v1;
+
+/// The fake server, with switches for the failures the scripts need.
+class _Server extends FakeSyncGateway {
+  _Server() : super(latency: Duration.zero);
+
+  /// Store the batch, then lose the reply, as a dropped connection would.
+  bool dropReplies = false;
+  SyncFailure? failAttach;
+
+  /// Holds each upload until completed, to land a reply after a reset.
+  Completer<void>? gate;
+  int uploads = 0;
+
+  /// The reset's revoke does not reach the server, as when offline.
+  bool failRevoke = false;
 
   @override
-  Future<Set<String>> upload(List<Sale> sales) async {
-    calls++;
-    throw StateError('server unavailable');
+  Future<void> revoke({
+    required String capability,
+    required String sandboxId,
+  }) async {
+    if (failRevoke) throw const SyncFailure('network', retryable: true);
+    return super.revoke(capability: capability, sandboxId: sandboxId);
+  }
+
+  @override
+  Future<String> attach({
+    required String capability,
+    required String bootstrapId,
+    required String visitId,
+  }) async {
+    if (failAttach case final f?) throw f;
+    return super.attach(
+      capability: capability,
+      bootstrapId: bootstrapId,
+      visitId: visitId,
+    );
+  }
+
+  @override
+  Future<List<UploadResult>> upload({
+    required String capability,
+    required String sandboxId,
+    required String visitId,
+    required List<String> payloads,
+  }) async {
+    uploads++;
+    await gate?.future;
+    final results = await super.upload(
+      capability: capability,
+      sandboxId: sandboxId,
+      visitId: visitId,
+      payloads: payloads,
+    );
+    if (dropReplies) throw const SyncFailure('network', retryable: true);
+    return results;
   }
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('a failing server gets one attempt and the sale stays queued', () async {
-    final gateway = _FailingGateway();
-    final connectivity = FakeConnectivity();
-    final services = RegisterServices(
-      catalog: const BundledCatalog(),
-      store: DriftSaleStore(LocalDatabase(NativeDatabase.memory())),
-      sync: gateway,
-      connectivity: connectivity,
-      newSaleId: randomSaleId,
-      clock: DateTime.now,
-    );
-    final register = RegisterController(services);
-    addTearDown(register.dispose);
-    await register.load();
-    register.add('es-kopi-susu');
-    final sale = await register.checkoutCash(20000);
-    expect(sale, isNotNull);
+  late File dbFile;
+  late _Server server;
+  late MemoryCapabilityVault vault;
+  late FakeConnectivity connection;
 
-    connectivity.value = true;
+  setUp(() {
+    final dir = Directory.systemTemp.createTempSync('pos-sync');
+    dbFile = File('${dir.path}/coffeeshop_pos.sqlite');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    server = _Server();
+    vault = MemoryCapabilityVault();
+    connection = FakeConnectivity();
+  });
+
+  /// A fresh app process on [dbFile]: new database handle and controller,
+  /// same server, secure storage and network.
+  Future<(RegisterController, LocalDatabase)> launch() async {
+    final db = LocalDatabase(NativeDatabase(dbFile));
+    final register = RegisterController(
+      syncedServices(
+        db,
+        gateway: server,
+        vault: vault,
+        connectivity: connection,
+      ),
+    );
+    await register.load();
+    register.enterAsGuest();
+    return (register, db);
+  }
+
+  Future<void> close(RegisterController register, LocalDatabase db) async {
+    register.dispose();
+    await db.close();
+  }
+
+  Future<Sale> ringUp(RegisterController register) async {
+    register
+      ..add('es-kopi-susu')
+      ..add('es-kopi-susu')
+      ..add('roti-bakar-cokelat');
+    expect(await register.checkoutCash(40000), isNull);
+    return (await register.checkoutCash(50000))!;
+  }
+
+  /// Waits until the sync pass that a trigger started has finished.
+  Future<void> settle(RegisterController r) async {
+    do {
+      await pumpEventQueue();
+    } while (r.syncing);
+  }
+
+  CloudSync cloud(RegisterController r) => r.services.sync!;
+  DriftSaleStore store(RegisterController r) => cloud(r).store;
+
+  test('offline with sync on: the receipt and one upload entry commit '
+      'together and survive a restart unchanged', () async {
+    var (register, db) = await launch();
+    store(register).failNextWrite = true;
+    register.add('es-teh-manis');
+    expect(await register.checkoutCash(10000), isNull);
+    expect(await db.select(db.sales).get(), isEmpty);
+    expect(await db.select(db.uploadQueue).get(), isEmpty);
+    register.clearCart();
+
+    register
+      ..add('es-kopi-susu')
+      ..add('es-kopi-susu')
+      ..add('roti-bakar-cokelat');
+    final taps = await Future.wait([
+      register.checkoutCash(50000),
+      register.checkoutCash(50000),
+    ]);
+    final sale = taps.nonNulls.single;
+    expect(sale.receiptNumber, 'CS-0001');
+    final queued = await db.select(db.uploadQueue).get();
+    expect(queued, hasLength(1));
+    final payload = jsonDecode(queued.single.payload) as Map;
+    expect(payload['saleId'], sale.id);
+    expect(
+      [payload['totalIdr'], payload['cashTenderedIdr'], payload['changeIdr']],
+      [48000, 50000, 2000],
+    );
+    expect(server.uploads, 0, reason: 'offline: no network call');
+    await close(register, db);
+
+    (register, db) = await launch();
+    final after = await db.select(db.uploadQueue).get();
+    expect(after.single.payload, queued.single.payload);
+    final reloaded = register.saleById(sale.id)!;
+    expect(reloaded.receiptNumber, 'CS-0001');
+    expect(reloaded.syncState, SyncState.savedOnDevice);
+    expect(
+      DateTime.parse(payload['createdAt'] as String),
+      reloaded.createdAt.toUtc(),
+      reason: 'the queued time is the stored receipt time',
+    );
+    await close(register, db);
+  });
+
+  test(
+    'the server stores a sale but the reply is lost; a second sale '
+    'saves during the outage; after a restart both are stored once',
+    () async {
+      var (register, db) = await launch();
+      final first = await ringUp(register);
+      server.dropReplies = true;
+      connection.value = true;
+      await settle(register);
+      expect(server.accepted.keys, [first.id], reason: 'the server committed');
+      expect(register.saleById(first.id)!.syncState, SyncState.savedOnDevice);
+
+      connection.value = false;
+      register.add('kopi-tubruk');
+      final second = (await register.checkoutCash(20000))!;
+      expect(second.receiptNumber, 'CS-0002');
+      final sentFirst = server.accepted[first.id];
+      await close(register, db);
+
+      server.dropReplies = false;
+      (register, db) = await launch();
+      connection.value = true;
+      await settle(register);
+      expect(server.accepted.keys, unorderedEquals([first.id, second.id]));
+      expect(server.accepted[first.id], sentFirst, reason: 'same payload');
+      expect(register.saleById(first.id)!.receiptNumber, 'CS-0001');
+      expect(register.saleById(first.id)!.syncState, SyncState.synced);
+      expect(register.saleById(second.id)!.syncState, SyncState.synced);
+      expect(await db.select(db.uploadQueue).get(), isEmpty);
+      await close(register, db);
+    },
+  );
+
+  test('a refused sale and a refused visit are shown and never retried; '
+      'cash keeps working', () async {
+    var (register, db) = await launch();
+    final sale = await ringUp(register);
+    // Different content already stored under this sale ID.
+    server.accepted[sale.id] = '{"other":true}';
+    connection.value = true;
+    await settle(register);
+    final refused = register.saleById(sale.id)!;
+    expect(refused.syncState, SyncState.needsAttention);
+    expect(refused.syncIssue, 'conflict');
+    expect(register.pendingSales, isEmpty);
+    expect(register.refusedCount, 1);
+    final uploads = server.uploads;
+    await register.syncNow();
+    expect(server.uploads, uploads);
+    await close(register, db);
+
+    await dbFile.delete();
+    server.failAttach = const SyncFailure('unauthorized', retryable: false);
+    (register, db) = await launch();
+    await settle(register);
+    expect(register.syncIssue, 'unauthorized');
+    final next = await ringUp(register);
+    expect(next.receiptNumber, 'CS-0001');
+    await settle(register);
+    await register.syncNow();
+    expect(server.uploads, uploads, reason: 'a stopped visit sends nothing');
+    expect(register.saleById(next.id)!.syncState, SyncState.savedOnDevice);
+    await close(register, db);
+  });
+
+  test('a reply that lands after a confirmed reset cannot touch the new '
+      'visit; after a restart the old queue is still gone', () async {
+    var (register, db) = await launch();
+    final old = await ringUp(register);
+    connection.value = true;
+    await settle(register); // attach, upload
+    // The save starts the next upload, which the server holds.
+    server.gate = Completer();
+    register.add('americano');
+    final inFlight = (await register.checkoutCash(20000))!;
+    await pumpEventQueue();
+    expect(server.uploads, 2, reason: 'the second batch is out');
+    final oldVisit = (await store(register).activeVisit())!;
+
+    // Reset without reaching the server: the old sandbox stays live, so the
+    // held upload will be accepted there.
+    server.failRevoke = true;
+    expect(await register.resetDemo(), isTrue);
+    await cloud(register).pendingRevoke;
+    expect(server.revoked, isEmpty);
+    expect(await vault.read(oldVisit.visitId), isNull);
+    expect(await db.select(db.sales).get(), isEmpty);
+    expect(await db.select(db.uploadQueue).get(), isEmpty);
+
+    // The new visit's first sale; then the old reply arrives.
+    connection.value = false;
+    register.add('pisang-goreng');
+    final fresh = (await register.checkoutCash(15000))!;
+    expect(fresh.receiptNumber, 'CS-0001');
+    server.gate!.complete();
+    await settle(register);
+    expect(server.accepted.keys, containsAll([old.id, inFlight.id]));
+    expect(register.saleById(fresh.id)!.syncState, SyncState.savedOnDevice);
+    expect(register.saleById(inFlight.id), isNull);
+    final visit = (await store(register).activeVisit())!;
+    expect(visit.generation, oldVisit.generation + 1);
+    expect(visit.sandboxId, isNull);
+    await close(register, db);
+
+    (register, db) = await launch();
+    final queue = await db.select(db.uploadQueue).get();
+    expect([for (final u in queue) u.saleId], [fresh.id]);
+    server.gate = null;
+    connection.value = true;
+    await settle(register);
+    expect(register.saleById(fresh.id)!.syncState, SyncState.synced);
+    await close(register, db);
+  });
+
+  test('after an online reset, the old visit\'s refusal does not stop the '
+      'new visit', () async {
+    final (register, db) = await launch();
+    await ringUp(register);
+    connection.value = true;
+    await settle(register);
+    server.gate = Completer();
+    register.add('americano');
+    await register.checkoutCash(20000);
     await pumpEventQueue();
 
-    expect(gateway.calls, 1);
-    expect(register.syncing, isFalse);
-    expect(register.saleById(sale!.id)!.syncState, SyncState.savedOnDevice);
+    expect(await register.resetDemo(), isTrue);
+    await cloud(register).pendingRevoke;
+    expect(server.revoked, hasLength(1));
+    // The held upload now meets a revoked sandbox.
+    server.gate!.complete();
+    await settle(register);
+    expect(register.syncIssue, isNull);
+    expect((await store(register).activeVisit())!.issue, isNull);
+
+    server.gate = null;
+    register.add('pisang-goreng');
+    final fresh = (await register.checkoutCash(15000))!;
+    await settle(register);
+    expect(register.saleById(fresh.id)!.syncState, SyncState.synced);
+    await close(register, db);
+  });
+
+  test('a local-only v1 database upgrades with its receipts unchanged and '
+      'nothing claimed synced', () async {
+    final verifier = SchemaVerifier(GeneratedHelper());
+    final schema = await verifier.schemaAt(1);
+    final old = v1.DatabaseAtV1(schema.newConnection());
+    await old
+        .into(old.sales)
+        .insert(
+          v1.SalesCompanion.insert(
+            id: 'sale-from-v1-0001',
+            receiptSeq: 1,
+            receiptNumber: 'CS-0001',
+            createdAt:
+                DateTime.utc(2026, 12, 1, 9, 30).millisecondsSinceEpoch ~/ 1000,
+            cashTenderedIdr: 50000,
+            syncState: SyncState.savedOnDevice.index,
+          ),
+        );
+    await old
+        .into(old.saleLines)
+        .insert(
+          v1.SaleLinesCompanion.insert(
+            saleId: 'sale-from-v1-0001',
+            position: 0,
+            itemId: 'es-kopi-susu',
+            name: 'Es Kopi Susu',
+            unitPriceIdr: 18000,
+            quantity: 2,
+          ),
+        );
+    await old.close();
+
+    final db = LocalDatabase(schema.newConnection());
+    addTearDown(db.close);
+    await verifier.migrateAndValidate(db, 2);
+    final stored = await DriftSaleStore(db).loadAll();
+    expect(
+      [
+        for (final s in stored)
+          (s.receiptNumber, s.totalIdr, s.changeIdr, s.syncState),
+      ],
+      [('CS-0001', 36000, 14000, SyncState.savedOnDevice)],
+    );
+    expect(await db.select(db.uploadQueue).get(), isEmpty);
+
+    // Turning sync on adopts the kept receipt into the queue.
+    final sync = CloudSync(
+      gateway: server,
+      vault: vault,
+      store: DriftSaleStore(db, queueUploads: true),
+    );
+    expect(await sync.run(), SyncRunResult.done);
+    expect(server.accepted.keys, ['sale-from-v1-0001']);
+  });
+
+  Future<void> advance(WidgetTester tester) async {
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 1));
+    }
+  }
+
+  testWidgets('a temporary failure is retried after a capped backoff, not '
+      'in a loop', (tester) async {
+    server.dropReplies = true;
+    final register = RegisterController(
+      syncedServices(
+        LocalDatabase(NativeDatabase.memory()),
+        gateway: server,
+        vault: vault,
+        connectivity: connection,
+      ),
+    );
+    addTearDown(register.dispose);
+    await register.load();
+    register.enterAsGuest();
+    await ringUp(register);
+    connection.value = true;
+    await advance(tester);
+    expect(server.uploads, 1);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(server.uploads, 1, reason: 'no immediate retry');
+    // The first wait is 0.5–2.5 s and every wait is at least 0.5 s, so by
+    // 2.5 s there was at least one retry and at most five, never a loop.
+    await tester.pump(const Duration(milliseconds: 2100));
+    expect(
+      server.uploads,
+      inInclusiveRange(2, 5),
+      reason: 'retried within the first backoff, without looping',
+    );
+    server.dropReplies = false;
+    await tester.pump(const Duration(seconds: 10));
+    expect(register.pendingSales, isEmpty);
+    final calls = server.uploads;
+    await tester.pump(const Duration(minutes: 5));
+    expect(server.uploads, calls, reason: 'no polling once drained');
   });
 }

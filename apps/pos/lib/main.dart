@@ -4,13 +4,25 @@ import 'package:flutter/material.dart';
 import 'app.dart';
 import 'services/fake_services.dart';
 import 'services/local_store.dart';
+import 'services/sync_client.dart';
+
+/// The Worker's `/v1` base URL for test sync, such as
+/// `http://10.0.2.2:8787/v1` for local Wrangler from the emulator. Empty by
+/// default: the app runs local-only and claims nothing is synced.
+const syncApiUrl = String.fromEnvironment('SYNC_API_URL');
 
 void main() {
+  final db = LocalDatabase(driftDatabase(name: 'coffeeshop_pos'));
   runApp(
     CoffeeshopApp(
-      services: localServices(
-        LocalDatabase(driftDatabase(name: 'coffeeshop_pos')),
-      ),
+      services: syncApiUrl.isEmpty
+          ? localServices(db)
+          : syncedServices(
+              db,
+              gateway: HttpSyncGateway(Uri.parse(syncApiUrl)),
+              vault: const SecureCapabilityVault(),
+              connectivity: DeviceConnectivity(),
+            ),
     ),
   );
 }

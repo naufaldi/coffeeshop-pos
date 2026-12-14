@@ -856,16 +856,659 @@ class SaleLinesCompanion extends UpdateCompanion<SaleLineRow> {
   }
 }
 
+class $VisitsTable extends Visits with TableInfo<$VisitsTable, VisitRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $VisitsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _generationMeta = const VerificationMeta(
+    'generation',
+  );
+  @override
+  late final GeneratedColumn<int> generation = GeneratedColumn<int>(
+    'generation',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _visitIdMeta = const VerificationMeta(
+    'visitId',
+  );
+  @override
+  late final GeneratedColumn<String> visitId = GeneratedColumn<String>(
+    'visit_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bootstrapIdMeta = const VerificationMeta(
+    'bootstrapId',
+  );
+  @override
+  late final GeneratedColumn<String> bootstrapId = GeneratedColumn<String>(
+    'bootstrap_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sandboxIdMeta = const VerificationMeta(
+    'sandboxId',
+  );
+  @override
+  late final GeneratedColumn<String> sandboxId = GeneratedColumn<String>(
+    'sandbox_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _issueMeta = const VerificationMeta('issue');
+  @override
+  late final GeneratedColumn<String> issue = GeneratedColumn<String>(
+    'issue',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    generation,
+    visitId,
+    bootstrapId,
+    sandboxId,
+    issue,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'visits';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<VisitRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('generation')) {
+      context.handle(
+        _generationMeta,
+        generation.isAcceptableOrUnknown(data['generation']!, _generationMeta),
+      );
+    }
+    if (data.containsKey('visit_id')) {
+      context.handle(
+        _visitIdMeta,
+        visitId.isAcceptableOrUnknown(data['visit_id']!, _visitIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_visitIdMeta);
+    }
+    if (data.containsKey('bootstrap_id')) {
+      context.handle(
+        _bootstrapIdMeta,
+        bootstrapId.isAcceptableOrUnknown(
+          data['bootstrap_id']!,
+          _bootstrapIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('sandbox_id')) {
+      context.handle(
+        _sandboxIdMeta,
+        sandboxId.isAcceptableOrUnknown(data['sandbox_id']!, _sandboxIdMeta),
+      );
+    }
+    if (data.containsKey('issue')) {
+      context.handle(
+        _issueMeta,
+        issue.isAcceptableOrUnknown(data['issue']!, _issueMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {generation};
+  @override
+  VisitRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return VisitRow(
+      generation: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}generation'],
+      )!,
+      visitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}visit_id'],
+      )!,
+      bootstrapId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bootstrap_id'],
+      ),
+      sandboxId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sandbox_id'],
+      ),
+      issue: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}issue'],
+      ),
+    );
+  }
+
+  @override
+  $VisitsTable createAlias(String alias) {
+    return $VisitsTable(attachedDatabase, alias);
+  }
+}
+
+class VisitRow extends DataClass implements Insertable<VisitRow> {
+  /// Bumped by every reset; a reply for an older generation changes nothing.
+  final int generation;
+  final String visitId;
+
+  /// UUIDv7, stored before the first attach attempt and reused by retries.
+  final String? bootstrapId;
+  final String? sandboxId;
+
+  /// The server's code once this visit can no longer sync, such as
+  /// `sandbox_expired`. Receipts stay local until reset.
+  final String? issue;
+  const VisitRow({
+    required this.generation,
+    required this.visitId,
+    this.bootstrapId,
+    this.sandboxId,
+    this.issue,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['generation'] = Variable<int>(generation);
+    map['visit_id'] = Variable<String>(visitId);
+    if (!nullToAbsent || bootstrapId != null) {
+      map['bootstrap_id'] = Variable<String>(bootstrapId);
+    }
+    if (!nullToAbsent || sandboxId != null) {
+      map['sandbox_id'] = Variable<String>(sandboxId);
+    }
+    if (!nullToAbsent || issue != null) {
+      map['issue'] = Variable<String>(issue);
+    }
+    return map;
+  }
+
+  VisitsCompanion toCompanion(bool nullToAbsent) {
+    return VisitsCompanion(
+      generation: Value(generation),
+      visitId: Value(visitId),
+      bootstrapId: bootstrapId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bootstrapId),
+      sandboxId: sandboxId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sandboxId),
+      issue: issue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(issue),
+    );
+  }
+
+  factory VisitRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return VisitRow(
+      generation: serializer.fromJson<int>(json['generation']),
+      visitId: serializer.fromJson<String>(json['visitId']),
+      bootstrapId: serializer.fromJson<String?>(json['bootstrapId']),
+      sandboxId: serializer.fromJson<String?>(json['sandboxId']),
+      issue: serializer.fromJson<String?>(json['issue']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'generation': serializer.toJson<int>(generation),
+      'visitId': serializer.toJson<String>(visitId),
+      'bootstrapId': serializer.toJson<String?>(bootstrapId),
+      'sandboxId': serializer.toJson<String?>(sandboxId),
+      'issue': serializer.toJson<String?>(issue),
+    };
+  }
+
+  VisitRow copyWith({
+    int? generation,
+    String? visitId,
+    Value<String?> bootstrapId = const Value.absent(),
+    Value<String?> sandboxId = const Value.absent(),
+    Value<String?> issue = const Value.absent(),
+  }) => VisitRow(
+    generation: generation ?? this.generation,
+    visitId: visitId ?? this.visitId,
+    bootstrapId: bootstrapId.present ? bootstrapId.value : this.bootstrapId,
+    sandboxId: sandboxId.present ? sandboxId.value : this.sandboxId,
+    issue: issue.present ? issue.value : this.issue,
+  );
+  VisitRow copyWithCompanion(VisitsCompanion data) {
+    return VisitRow(
+      generation: data.generation.present
+          ? data.generation.value
+          : this.generation,
+      visitId: data.visitId.present ? data.visitId.value : this.visitId,
+      bootstrapId: data.bootstrapId.present
+          ? data.bootstrapId.value
+          : this.bootstrapId,
+      sandboxId: data.sandboxId.present ? data.sandboxId.value : this.sandboxId,
+      issue: data.issue.present ? data.issue.value : this.issue,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VisitRow(')
+          ..write('generation: $generation, ')
+          ..write('visitId: $visitId, ')
+          ..write('bootstrapId: $bootstrapId, ')
+          ..write('sandboxId: $sandboxId, ')
+          ..write('issue: $issue')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(generation, visitId, bootstrapId, sandboxId, issue);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is VisitRow &&
+          other.generation == this.generation &&
+          other.visitId == this.visitId &&
+          other.bootstrapId == this.bootstrapId &&
+          other.sandboxId == this.sandboxId &&
+          other.issue == this.issue);
+}
+
+class VisitsCompanion extends UpdateCompanion<VisitRow> {
+  final Value<int> generation;
+  final Value<String> visitId;
+  final Value<String?> bootstrapId;
+  final Value<String?> sandboxId;
+  final Value<String?> issue;
+  const VisitsCompanion({
+    this.generation = const Value.absent(),
+    this.visitId = const Value.absent(),
+    this.bootstrapId = const Value.absent(),
+    this.sandboxId = const Value.absent(),
+    this.issue = const Value.absent(),
+  });
+  VisitsCompanion.insert({
+    this.generation = const Value.absent(),
+    required String visitId,
+    this.bootstrapId = const Value.absent(),
+    this.sandboxId = const Value.absent(),
+    this.issue = const Value.absent(),
+  }) : visitId = Value(visitId);
+  static Insertable<VisitRow> custom({
+    Expression<int>? generation,
+    Expression<String>? visitId,
+    Expression<String>? bootstrapId,
+    Expression<String>? sandboxId,
+    Expression<String>? issue,
+  }) {
+    return RawValuesInsertable({
+      if (generation != null) 'generation': generation,
+      if (visitId != null) 'visit_id': visitId,
+      if (bootstrapId != null) 'bootstrap_id': bootstrapId,
+      if (sandboxId != null) 'sandbox_id': sandboxId,
+      if (issue != null) 'issue': issue,
+    });
+  }
+
+  VisitsCompanion copyWith({
+    Value<int>? generation,
+    Value<String>? visitId,
+    Value<String?>? bootstrapId,
+    Value<String?>? sandboxId,
+    Value<String?>? issue,
+  }) {
+    return VisitsCompanion(
+      generation: generation ?? this.generation,
+      visitId: visitId ?? this.visitId,
+      bootstrapId: bootstrapId ?? this.bootstrapId,
+      sandboxId: sandboxId ?? this.sandboxId,
+      issue: issue ?? this.issue,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (generation.present) {
+      map['generation'] = Variable<int>(generation.value);
+    }
+    if (visitId.present) {
+      map['visit_id'] = Variable<String>(visitId.value);
+    }
+    if (bootstrapId.present) {
+      map['bootstrap_id'] = Variable<String>(bootstrapId.value);
+    }
+    if (sandboxId.present) {
+      map['sandbox_id'] = Variable<String>(sandboxId.value);
+    }
+    if (issue.present) {
+      map['issue'] = Variable<String>(issue.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VisitsCompanion(')
+          ..write('generation: $generation, ')
+          ..write('visitId: $visitId, ')
+          ..write('bootstrapId: $bootstrapId, ')
+          ..write('sandboxId: $sandboxId, ')
+          ..write('issue: $issue')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $UploadQueueTable extends UploadQueue
+    with TableInfo<$UploadQueueTable, UploadRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $UploadQueueTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _saleIdMeta = const VerificationMeta('saleId');
+  @override
+  late final GeneratedColumn<String> saleId = GeneratedColumn<String>(
+    'sale_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES sales (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _payloadMeta = const VerificationMeta(
+    'payload',
+  );
+  @override
+  late final GeneratedColumn<String> payload = GeneratedColumn<String>(
+    'payload',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _issueMeta = const VerificationMeta('issue');
+  @override
+  late final GeneratedColumn<String> issue = GeneratedColumn<String>(
+    'issue',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [saleId, payload, issue];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'upload_queue';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<UploadRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('sale_id')) {
+      context.handle(
+        _saleIdMeta,
+        saleId.isAcceptableOrUnknown(data['sale_id']!, _saleIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_saleIdMeta);
+    }
+    if (data.containsKey('payload')) {
+      context.handle(
+        _payloadMeta,
+        payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadMeta);
+    }
+    if (data.containsKey('issue')) {
+      context.handle(
+        _issueMeta,
+        issue.isAcceptableOrUnknown(data['issue']!, _issueMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {saleId};
+  @override
+  UploadRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return UploadRow(
+      saleId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sale_id'],
+      )!,
+      payload: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload'],
+      )!,
+      issue: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}issue'],
+      ),
+    );
+  }
+
+  @override
+  $UploadQueueTable createAlias(String alias) {
+    return $UploadQueueTable(attachedDatabase, alias);
+  }
+}
+
+class UploadRow extends DataClass implements Insertable<UploadRow> {
+  final String saleId;
+
+  /// The sale as sent, frozen at commit, so every retry is byte-identical.
+  final String payload;
+
+  /// Set when the server refused this sale for good; it is not retried.
+  final String? issue;
+  const UploadRow({required this.saleId, required this.payload, this.issue});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['sale_id'] = Variable<String>(saleId);
+    map['payload'] = Variable<String>(payload);
+    if (!nullToAbsent || issue != null) {
+      map['issue'] = Variable<String>(issue);
+    }
+    return map;
+  }
+
+  UploadQueueCompanion toCompanion(bool nullToAbsent) {
+    return UploadQueueCompanion(
+      saleId: Value(saleId),
+      payload: Value(payload),
+      issue: issue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(issue),
+    );
+  }
+
+  factory UploadRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return UploadRow(
+      saleId: serializer.fromJson<String>(json['saleId']),
+      payload: serializer.fromJson<String>(json['payload']),
+      issue: serializer.fromJson<String?>(json['issue']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'saleId': serializer.toJson<String>(saleId),
+      'payload': serializer.toJson<String>(payload),
+      'issue': serializer.toJson<String?>(issue),
+    };
+  }
+
+  UploadRow copyWith({
+    String? saleId,
+    String? payload,
+    Value<String?> issue = const Value.absent(),
+  }) => UploadRow(
+    saleId: saleId ?? this.saleId,
+    payload: payload ?? this.payload,
+    issue: issue.present ? issue.value : this.issue,
+  );
+  UploadRow copyWithCompanion(UploadQueueCompanion data) {
+    return UploadRow(
+      saleId: data.saleId.present ? data.saleId.value : this.saleId,
+      payload: data.payload.present ? data.payload.value : this.payload,
+      issue: data.issue.present ? data.issue.value : this.issue,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UploadRow(')
+          ..write('saleId: $saleId, ')
+          ..write('payload: $payload, ')
+          ..write('issue: $issue')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(saleId, payload, issue);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is UploadRow &&
+          other.saleId == this.saleId &&
+          other.payload == this.payload &&
+          other.issue == this.issue);
+}
+
+class UploadQueueCompanion extends UpdateCompanion<UploadRow> {
+  final Value<String> saleId;
+  final Value<String> payload;
+  final Value<String?> issue;
+  final Value<int> rowid;
+  const UploadQueueCompanion({
+    this.saleId = const Value.absent(),
+    this.payload = const Value.absent(),
+    this.issue = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  UploadQueueCompanion.insert({
+    required String saleId,
+    required String payload,
+    this.issue = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : saleId = Value(saleId),
+       payload = Value(payload);
+  static Insertable<UploadRow> custom({
+    Expression<String>? saleId,
+    Expression<String>? payload,
+    Expression<String>? issue,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (saleId != null) 'sale_id': saleId,
+      if (payload != null) 'payload': payload,
+      if (issue != null) 'issue': issue,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  UploadQueueCompanion copyWith({
+    Value<String>? saleId,
+    Value<String>? payload,
+    Value<String?>? issue,
+    Value<int>? rowid,
+  }) {
+    return UploadQueueCompanion(
+      saleId: saleId ?? this.saleId,
+      payload: payload ?? this.payload,
+      issue: issue ?? this.issue,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (saleId.present) {
+      map['sale_id'] = Variable<String>(saleId.value);
+    }
+    if (payload.present) {
+      map['payload'] = Variable<String>(payload.value);
+    }
+    if (issue.present) {
+      map['issue'] = Variable<String>(issue.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UploadQueueCompanion(')
+          ..write('saleId: $saleId, ')
+          ..write('payload: $payload, ')
+          ..write('issue: $issue, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$LocalDatabase extends GeneratedDatabase {
   _$LocalDatabase(QueryExecutor e) : super(e);
   $LocalDatabaseManager get managers => $LocalDatabaseManager(this);
   late final $SalesTable sales = $SalesTable(this);
   late final $SaleLinesTable saleLines = $SaleLinesTable(this);
+  late final $VisitsTable visits = $VisitsTable(this);
+  late final $UploadQueueTable uploadQueue = $UploadQueueTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities => [sales, saleLines];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+    sales,
+    saleLines,
+    visits,
+    uploadQueue,
+  ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
     WritePropagation(
@@ -874,6 +1517,13 @@ abstract class _$LocalDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('sale_lines', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'sales',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('upload_queue', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -916,6 +1566,24 @@ final class $$SalesTableReferences
     ).filter((f) => f.saleId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_saleLinesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$UploadQueueTable, List<UploadRow>>
+  _uploadQueueRefsTable(_$LocalDatabase db) => MultiTypedResultKey.fromTable(
+    db.uploadQueue,
+    aliasName: 'sales__id__upload_queue__sale_id',
+  );
+
+  $$UploadQueueTableProcessedTableManager get uploadQueueRefs {
+    final manager = $$UploadQueueTableTableManager(
+      $_db,
+      $_db.uploadQueue,
+    ).filter((f) => f.saleId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_uploadQueueRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -978,6 +1646,31 @@ class $$SalesTableFilterComposer
           }) => $$SaleLinesTableFilterComposer(
             $db: $db,
             $table: $db.saleLines,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> uploadQueueRefs(
+    Expression<bool> Function($$UploadQueueTableFilterComposer f) f,
+  ) {
+    final $$UploadQueueTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.uploadQueue,
+      getReferencedColumn: (t) => t.saleId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UploadQueueTableFilterComposer(
+            $db: $db,
+            $table: $db.uploadQueue,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -1085,6 +1778,31 @@ class $$SalesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> uploadQueueRefs<T extends Object>(
+    Expression<T> Function($$UploadQueueTableAnnotationComposer a) f,
+  ) {
+    final $$UploadQueueTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.uploadQueue,
+      getReferencedColumn: (t) => t.saleId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UploadQueueTableAnnotationComposer(
+            $db: $db,
+            $table: $db.uploadQueue,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$SalesTableTableManager
@@ -1100,7 +1818,7 @@ class $$SalesTableTableManager
           $$SalesTableUpdateCompanionBuilder,
           (SaleRow, $$SalesTableReferences),
           SaleRow,
-          PrefetchHooks Function({bool saleLinesRefs})
+          PrefetchHooks Function({bool saleLinesRefs, bool uploadQueueRefs})
         > {
   $$SalesTableTableManager(_$LocalDatabase db, $SalesTable table)
     : super(
@@ -1157,33 +1875,61 @@ class $$SalesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({saleLinesRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (saleLinesRefs) db.saleLines],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (saleLinesRefs)
-                    await $_getPrefetchedDataByColumns<
-                      SaleRow,
-                      $SalesTable,
-                      SaleLineRow,
-                      $SaleLinesTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$SalesTableReferences
-                          ._saleLinesRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$SalesTableReferences(db, table, p0).saleLinesRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'sale_id',
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({saleLinesRefs = false, uploadQueueRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (saleLinesRefs) db.saleLines,
+                    if (uploadQueueRefs) db.uploadQueue,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (saleLinesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          SaleRow,
+                          $SalesTable,
+                          SaleLineRow,
+                          $SaleLinesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SalesTableReferences
+                              ._saleLinesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SalesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).saleLinesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'sale_id',
+                          typedResults: items,
+                        ),
+                      if (uploadQueueRefs)
+                        await $_getPrefetchedDataByColumns<
+                          SaleRow,
+                          $SalesTable,
+                          UploadRow,
+                          $UploadQueueTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SalesTableReferences
+                              ._uploadQueueRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SalesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).uploadQueueRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'sale_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -1200,7 +1946,7 @@ typedef $$SalesTableProcessedTableManager =
       $$SalesTableUpdateCompanionBuilder,
       (SaleRow, $$SalesTableReferences),
       SaleRow,
-      PrefetchHooks Function({bool saleLinesRefs})
+      PrefetchHooks Function({bool saleLinesRefs, bool uploadQueueRefs})
     >;
 typedef $$SaleLinesTableCreateCompanionBuilder =
     SaleLinesCompanion Function({
@@ -1540,6 +2286,486 @@ typedef $$SaleLinesTableProcessedTableManager =
       SaleLineRow,
       PrefetchHooks Function({bool saleId})
     >;
+typedef $$VisitsTableCreateCompanionBuilder =
+    VisitsCompanion Function({
+      Value<int> generation,
+      required String visitId,
+      Value<String?> bootstrapId,
+      Value<String?> sandboxId,
+      Value<String?> issue,
+    });
+typedef $$VisitsTableUpdateCompanionBuilder =
+    VisitsCompanion Function({
+      Value<int> generation,
+      Value<String> visitId,
+      Value<String?> bootstrapId,
+      Value<String?> sandboxId,
+      Value<String?> issue,
+    });
+
+class $$VisitsTableFilterComposer
+    extends Composer<_$LocalDatabase, $VisitsTable> {
+  $$VisitsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get visitId => $composableBuilder(
+    column: $table.visitId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bootstrapId => $composableBuilder(
+    column: $table.bootstrapId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sandboxId => $composableBuilder(
+    column: $table.sandboxId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get issue => $composableBuilder(
+    column: $table.issue,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$VisitsTableOrderingComposer
+    extends Composer<_$LocalDatabase, $VisitsTable> {
+  $$VisitsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get visitId => $composableBuilder(
+    column: $table.visitId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bootstrapId => $composableBuilder(
+    column: $table.bootstrapId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sandboxId => $composableBuilder(
+    column: $table.sandboxId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get issue => $composableBuilder(
+    column: $table.issue,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$VisitsTableAnnotationComposer
+    extends Composer<_$LocalDatabase, $VisitsTable> {
+  $$VisitsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get visitId =>
+      $composableBuilder(column: $table.visitId, builder: (column) => column);
+
+  GeneratedColumn<String> get bootstrapId => $composableBuilder(
+    column: $table.bootstrapId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sandboxId =>
+      $composableBuilder(column: $table.sandboxId, builder: (column) => column);
+
+  GeneratedColumn<String> get issue =>
+      $composableBuilder(column: $table.issue, builder: (column) => column);
+}
+
+class $$VisitsTableTableManager
+    extends
+        RootTableManager<
+          _$LocalDatabase,
+          $VisitsTable,
+          VisitRow,
+          $$VisitsTableFilterComposer,
+          $$VisitsTableOrderingComposer,
+          $$VisitsTableAnnotationComposer,
+          $$VisitsTableCreateCompanionBuilder,
+          $$VisitsTableUpdateCompanionBuilder,
+          (VisitRow, BaseReferences<_$LocalDatabase, $VisitsTable, VisitRow>),
+          VisitRow,
+          PrefetchHooks Function()
+        > {
+  $$VisitsTableTableManager(_$LocalDatabase db, $VisitsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$VisitsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$VisitsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$VisitsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> generation = const Value.absent(),
+                Value<String> visitId = const Value.absent(),
+                Value<String?> bootstrapId = const Value.absent(),
+                Value<String?> sandboxId = const Value.absent(),
+                Value<String?> issue = const Value.absent(),
+              }) => VisitsCompanion(
+                generation: generation,
+                visitId: visitId,
+                bootstrapId: bootstrapId,
+                sandboxId: sandboxId,
+                issue: issue,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> generation = const Value.absent(),
+                required String visitId,
+                Value<String?> bootstrapId = const Value.absent(),
+                Value<String?> sandboxId = const Value.absent(),
+                Value<String?> issue = const Value.absent(),
+              }) => VisitsCompanion.insert(
+                generation: generation,
+                visitId: visitId,
+                bootstrapId: bootstrapId,
+                sandboxId: sandboxId,
+                issue: issue,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$VisitsTable, VisitRow>(table),
+                  BaseReferences<_$LocalDatabase, $VisitsTable, VisitRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$VisitsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$LocalDatabase,
+      $VisitsTable,
+      VisitRow,
+      $$VisitsTableFilterComposer,
+      $$VisitsTableOrderingComposer,
+      $$VisitsTableAnnotationComposer,
+      $$VisitsTableCreateCompanionBuilder,
+      $$VisitsTableUpdateCompanionBuilder,
+      (VisitRow, BaseReferences<_$LocalDatabase, $VisitsTable, VisitRow>),
+      VisitRow,
+      PrefetchHooks Function()
+    >;
+typedef $$UploadQueueTableCreateCompanionBuilder =
+    UploadQueueCompanion Function({
+      required String saleId,
+      required String payload,
+      Value<String?> issue,
+      Value<int> rowid,
+    });
+typedef $$UploadQueueTableUpdateCompanionBuilder =
+    UploadQueueCompanion Function({
+      Value<String> saleId,
+      Value<String> payload,
+      Value<String?> issue,
+      Value<int> rowid,
+    });
+
+final class $$UploadQueueTableReferences
+    extends BaseReferences<_$LocalDatabase, $UploadQueueTable, UploadRow> {
+  $$UploadQueueTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $SalesTable _saleIdTable(_$LocalDatabase db) =>
+      db.sales.createAlias('upload_queue__sale_id__sales__id');
+
+  $$SalesTableProcessedTableManager get saleId {
+    final $_column = $_itemColumn<String>('sale_id')!;
+
+    final manager = $$SalesTableTableManager(
+      $_db,
+      $_db.sales,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_saleIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$UploadQueueTableFilterComposer
+    extends Composer<_$LocalDatabase, $UploadQueueTable> {
+  $$UploadQueueTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get issue => $composableBuilder(
+    column: $table.issue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SalesTableFilterComposer get saleId {
+    final $$SalesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.saleId,
+      referencedTable: $db.sales,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SalesTableFilterComposer(
+            $db: $db,
+            $table: $db.sales,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$UploadQueueTableOrderingComposer
+    extends Composer<_$LocalDatabase, $UploadQueueTable> {
+  $$UploadQueueTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get issue => $composableBuilder(
+    column: $table.issue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SalesTableOrderingComposer get saleId {
+    final $$SalesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.saleId,
+      referencedTable: $db.sales,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SalesTableOrderingComposer(
+            $db: $db,
+            $table: $db.sales,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$UploadQueueTableAnnotationComposer
+    extends Composer<_$LocalDatabase, $UploadQueueTable> {
+  $$UploadQueueTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<String> get issue =>
+      $composableBuilder(column: $table.issue, builder: (column) => column);
+
+  $$SalesTableAnnotationComposer get saleId {
+    final $$SalesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.saleId,
+      referencedTable: $db.sales,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SalesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sales,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$UploadQueueTableTableManager
+    extends
+        RootTableManager<
+          _$LocalDatabase,
+          $UploadQueueTable,
+          UploadRow,
+          $$UploadQueueTableFilterComposer,
+          $$UploadQueueTableOrderingComposer,
+          $$UploadQueueTableAnnotationComposer,
+          $$UploadQueueTableCreateCompanionBuilder,
+          $$UploadQueueTableUpdateCompanionBuilder,
+          (UploadRow, $$UploadQueueTableReferences),
+          UploadRow,
+          PrefetchHooks Function({bool saleId})
+        > {
+  $$UploadQueueTableTableManager(_$LocalDatabase db, $UploadQueueTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$UploadQueueTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$UploadQueueTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$UploadQueueTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> saleId = const Value.absent(),
+                Value<String> payload = const Value.absent(),
+                Value<String?> issue = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => UploadQueueCompanion(
+                saleId: saleId,
+                payload: payload,
+                issue: issue,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String saleId,
+                required String payload,
+                Value<String?> issue = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => UploadQueueCompanion.insert(
+                saleId: saleId,
+                payload: payload,
+                issue: issue,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$UploadQueueTable, UploadRow>(table),
+                  $$UploadQueueTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({saleId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (saleId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.saleId,
+                                referencedTable: $$UploadQueueTableReferences
+                                    ._saleIdTable(db),
+                                referencedColumn: $$UploadQueueTableReferences
+                                    ._saleIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$UploadQueueTableProcessedTableManager =
+    ProcessedTableManager<
+      _$LocalDatabase,
+      $UploadQueueTable,
+      UploadRow,
+      $$UploadQueueTableFilterComposer,
+      $$UploadQueueTableOrderingComposer,
+      $$UploadQueueTableAnnotationComposer,
+      $$UploadQueueTableCreateCompanionBuilder,
+      $$UploadQueueTableUpdateCompanionBuilder,
+      (UploadRow, $$UploadQueueTableReferences),
+      UploadRow,
+      PrefetchHooks Function({bool saleId})
+    >;
 
 class $LocalDatabaseManager {
   final _$LocalDatabase _db;
@@ -1548,4 +2774,8 @@ class $LocalDatabaseManager {
       $$SalesTableTableManager(_db, _db.sales);
   $$SaleLinesTableTableManager get saleLines =>
       $$SaleLinesTableTableManager(_db, _db.saleLines);
+  $$VisitsTableTableManager get visits =>
+      $$VisitsTableTableManager(_db, _db.visits);
+  $$UploadQueueTableTableManager get uploadQueue =>
+      $$UploadQueueTableTableManager(_db, _db.uploadQueue);
 }

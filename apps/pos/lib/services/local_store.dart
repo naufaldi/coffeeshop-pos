@@ -1,6 +1,8 @@
 /// The tablet's SQLite database (Drift) and the sale store on top of it.
 library;
 
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../domain/models.dart';
@@ -38,15 +40,60 @@ class SaleLines extends Table {
   Set<Column<Object>> get primaryKey => {saleId, position};
 }
 
-@DriftDatabase(tables: [Sales, SaleLines])
+/// The tablet's guest visit for test sync: at most one row, replaced by a
+/// confirmed reset. Its capability lives in secure storage, never here.
+@DataClassName('VisitRow')
+class Visits extends Table {
+  /// Bumped by every reset; a reply for an older generation changes nothing.
+  IntColumn get generation => integer()();
+  TextColumn get visitId => text()();
+
+  /// UUIDv7, stored before the first attach attempt and reused by retries.
+  TextColumn get bootstrapId => text().nullable()();
+  TextColumn get sandboxId => text().nullable()();
+
+  /// The server's code once this visit can no longer sync, such as
+  /// `sandbox_expired`. Receipts stay local until reset.
+  TextColumn get issue => text().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {generation};
+}
+
+/// A committed sale waiting for the server's acknowledgement. Written in the
+/// sale's own transaction; deleted when the server accepts it.
+@DataClassName('UploadRow')
+class UploadQueue extends Table {
+  TextColumn get saleId =>
+      text().references(Sales, #id, onDelete: KeyAction.cascade)();
+
+  /// The sale as sent, frozen at commit, so every retry is byte-identical.
+  TextColumn get payload => text()();
+
+  /// Set when the server refused this sale for good; it is not retried.
+  TextColumn get issue => text().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {saleId};
+}
+
+@DriftDatabase(tables: [Sales, SaleLines, Visits, UploadQueue])
 class LocalDatabase extends _$LocalDatabase {
   LocalDatabase(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      // v1 was local-only: its receipts stay as they were and are not
+      // queued, since nothing ever promised to upload them.
+      if (from < 2) {
+        await m.createTable(visits);
+        await m.createTable(uploadQueue);
+      }
+    },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
 }
@@ -58,9 +105,12 @@ class SimulatedStorageFailure implements Exception {
 }
 
 class DriftSaleStore implements SaleStore {
-  DriftSaleStore(this.db);
+  DriftSaleStore(this.db, {this.queueUploads = false});
 
   final LocalDatabase db;
+
+  /// Test sync is on: every save also queues its frozen upload payload.
+  final bool queueUploads;
 
   /// Demo switch: the next save or reset fails after its first write, so the
   /// rollback is real.
@@ -80,10 +130,14 @@ class DriftSaleStore implements SaleStore {
     final lines = await (db.select(
       db.saleLines,
     )..orderBy([(l) => OrderingTerm.asc(l.position)])).get();
-    return [for (final row in rows) _toSale(row, lines)];
+    final issues = {
+      for (final u in await db.select(db.uploadQueue).get())
+        if (u.issue != null) u.saleId: u.issue,
+    };
+    return [for (final row in rows) _toSale(row, lines, issues[row.id])];
   }
 
-  Sale _toSale(SaleRow row, List<SaleLineRow> lines) => Sale(
+  Sale _toSale(SaleRow row, List<SaleLineRow> lines, [String? issue]) => Sale(
     id: row.id,
     receiptNumber: row.receiptNumber,
     createdAt: row.createdAt,
@@ -99,6 +153,7 @@ class DriftSaleStore implements SaleStore {
     ],
     cashTenderedIdr: row.cashTenderedIdr,
     syncState: row.syncState,
+    syncIssue: issue,
   );
 
   Future<Sale?> _find(String id) async {
@@ -127,10 +182,16 @@ class DriftSaleStore implements SaleStore {
       db.sales,
     )..addColumns([maxSeq])).map((r) => r.read(maxSeq)).getSingle();
     final seq = (last ?? 0) + 1;
+    // Whole seconds, as SQLite stores it, so the receipt read back after a
+    // restart and the queued payload carry the same time.
+    final at = DateTime.fromMillisecondsSinceEpoch(
+      createdAt.millisecondsSinceEpoch ~/ 1000 * 1000,
+      isUtc: true,
+    );
     final sale = Sale(
       id: id,
       receiptNumber: 'CS-${seq.toString().padLeft(4, '0')}',
-      createdAt: createdAt,
+      createdAt: at.toLocal(),
       lines: lines,
       cashTenderedIdr: cashTenderedIdr,
     );
@@ -141,7 +202,7 @@ class DriftSaleStore implements SaleStore {
             id: id,
             receiptSeq: seq,
             receiptNumber: sale.receiptNumber,
-            createdAt: createdAt,
+            createdAt: at,
             cashTenderedIdr: cashTenderedIdr,
             syncState: SyncState.savedOnDevice,
           ),
@@ -159,6 +220,15 @@ class DriftSaleStore implements SaleStore {
             quantity: line.quantity,
           ),
       ]);
+      if (queueUploads) {
+        batch.insert(
+          db.uploadQueue,
+          UploadQueueCompanion.insert(
+            saleId: id,
+            payload: jsonEncode(salePayload(sale, at)),
+          ),
+        );
+      }
     });
     return sale;
   });
@@ -169,10 +239,106 @@ class DriftSaleStore implements SaleStore {
         SalesCompanion(syncState: Value(state)),
       );
 
+  /// Deletes every sale, line and queued upload, and replaces the visit with
+  /// [nextVisit] when given, all in one transaction.
   @override
-  Future<void> reset() => db.transaction(() async {
+  Future<void> reset({VisitRow? nextVisit}) => db.transaction(() async {
+    await db.delete(db.uploadQueue).go();
     await db.delete(db.saleLines).go();
     _maybeFail();
     await db.delete(db.sales).go();
+    await db.delete(db.visits).go();
+    if (nextVisit != null) await db.into(db.visits).insert(nextVisit);
+  });
+
+  // Test sync: the visit and the upload queue.
+
+  Future<VisitRow?> activeVisit() => db.select(db.visits).getSingleOrNull();
+
+  /// Inserts [visit] unless a visit already exists; returns the active one.
+  /// The first visit also queues receipts saved before sync was on, such as
+  /// those kept from a local-only install, so nothing waits forever.
+  Future<VisitRow> ensureVisit(VisitRow visit) => db.transaction(() async {
+    if (await activeVisit() case final existing?) return existing;
+    await db.into(db.visits).insert(visit);
+    final queued = {
+      for (final u in await db.select(db.uploadQueue).get()) u.saleId,
+    };
+    for (final sale in await loadAll()) {
+      if (sale.syncState == SyncState.synced || queued.contains(sale.id)) {
+        continue;
+      }
+      final at = sale.createdAt.toUtc();
+      await db
+          .into(db.uploadQueue)
+          .insert(
+            UploadQueueCompanion.insert(
+              saleId: sale.id,
+              payload: jsonEncode(salePayload(sale, at)),
+            ),
+          );
+    }
+    return visit;
+  });
+
+  /// Updates the visit of [generation] only; false when a reset replaced it.
+  Future<bool> updateVisit(int generation, VisitsCompanion changes) async =>
+      await (db.update(
+        db.visits,
+      )..where((v) => v.generation.equals(generation))).write(changes) >
+      0;
+
+  /// The oldest uploads the server has not refused, at most [limit].
+  Future<List<UploadRow>> nextUploads(int limit) {
+    final query =
+        db.select(db.uploadQueue).join([
+            innerJoin(db.sales, db.sales.id.equalsExp(db.uploadQueue.saleId)),
+          ])
+          ..where(db.uploadQueue.issue.isNull())
+          ..orderBy([OrderingTerm.asc(db.sales.receiptSeq)])
+          ..limit(limit);
+    return query.map((r) => r.readTable(db.uploadQueue)).get();
+  }
+
+  /// Applies the server's per-sale results for a batch sent by [generation].
+  /// Does nothing when a reset has replaced that visit since, so a late
+  /// reply cannot touch the new visit.
+  Future<void> applyResults(
+    int generation, {
+    Set<String> accepted = const {},
+    Map<String, String> refused = const {},
+  }) => db.transaction(() async {
+    if ((await activeVisit())?.generation != generation) return;
+    for (final id in accepted) {
+      final queued = await (db.delete(
+        db.uploadQueue,
+      )..where((u) => u.saleId.equals(id))).go();
+      if (queued > 0) await updateSyncState(id, SyncState.synced);
+    }
+    for (final MapEntry(key: id, value: issue) in refused.entries) {
+      final queued =
+          await (db.update(db.uploadQueue)..where((u) => u.saleId.equals(id)))
+              .write(UploadQueueCompanion(issue: Value(issue)));
+      if (queued > 0) await updateSyncState(id, SyncState.needsAttention);
+    }
   });
 }
+
+/// The sale as the Worker's `cash-sales:sync` expects it.
+Map<String, Object> salePayload(Sale sale, DateTime createdAtUtc) => {
+  'saleId': sale.id,
+  'receiptNumber': sale.receiptNumber,
+  'createdAt': createdAtUtc.toIso8601String(),
+  'lines': [
+    for (final l in sale.lines)
+      {
+        'itemId': l.itemId,
+        'name': l.name,
+        'quantity': l.quantity,
+        'unitPriceIdr': l.unitPriceIdr,
+      },
+  ],
+  'totalIdr': sale.totalIdr,
+  'cashTenderedIdr': sale.cashTenderedIdr,
+  'changeIdr': sale.changeIdr,
+};
