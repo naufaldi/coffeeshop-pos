@@ -12,6 +12,9 @@ import 'services/sync_client.dart';
 const syncApiUrl = String.fromEnvironment('SYNC_API_URL');
 
 void main() {
+  // DeviceConnectivity and secure storage talk to platform plugins as soon
+  // as they are built, which needs the binding first.
+  WidgetsFlutterBinding.ensureInitialized();
   final db = LocalDatabase(driftDatabase(name: 'coffeeshop_pos'));
   runApp(
     CoffeeshopApp(

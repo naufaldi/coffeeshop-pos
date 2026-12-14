@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Test sync (built with SYNC_API_URL) uploads to the Worker and needs
+         this in release too. Local-only builds make no network requests. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="coffeeshop_pos"
         android:name="${applicationName}"
