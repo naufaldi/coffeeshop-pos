@@ -1,6 +1,6 @@
 # Coffeeshop POS app (UI slice)
 
-A clickable Flutter register built with [Rakit UI 0.11.0](https://pub.dev/packages/rakit_ui/versions/0.11.0), pinned to exactly that release. The look follows [DESIGN.md](../../DESIGN.md). It covers the whole guest flow: launch, **Coba Coffeeshop**, the menu, the cart, cash checkout with change, the receipt, sales history and the offline/sync status.
+A clickable Flutter register built with [Rakit UI 0.12.0](https://github.com/naufaldi/flutter_ui_payment/releases/tag/v0.12.0), pinned to the Git tag `v0.12.0`. The look follows [DESIGN.md](../../DESIGN.md). It covers the whole guest flow: launch, **Coba Coffeeshop**, the menu, the cart, cash checkout with change, the receipt, sales history and the offline/sync status.
 
 The data and services are fakes in memory (`lib/services/fake_services.dart`) behind the interfaces in `lib/services/services.dart`. Drift storage, the Worker sync client and Clerk replace them later without changing the screens. Nothing survives a process restart yet, and there is no network, Clerk key or real payment.
 

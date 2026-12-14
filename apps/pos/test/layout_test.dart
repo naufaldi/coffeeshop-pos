@@ -3,6 +3,7 @@ import 'package:coffeeshop_pos/services/fake_services.dart';
 import 'package:coffeeshop_pos/ui/sync_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rakit_ui/rakit_ui.dart';
 
 /// PRD P6: every step of the flow stays usable on phone and tablet, in both
 /// orientations, at 200% text. A layout overflow fails the test.
@@ -58,6 +59,20 @@ void main() {
       await tester.pumpWidget(CoffeeshopApp(services: services));
       await tester.pumpAndSettle();
       await tap(const Key('start-guest'));
+      if (name == 'wide phone landscape') {
+        tester.view.physicalSize = const Size(915, 479);
+        await tester.pumpAndSettle();
+        expect(find.byType(NavSidebar), findsNothing);
+        expect(find.widgetWithText(AppBar, 'Coffeeshop'), findsOneWidget);
+
+        // At the exact cutoff the full sidebar returns and carries the brand.
+        tester.view.physicalSize = const Size(915, 480);
+        await tester.pumpAndSettle();
+        expect(find.byType(NavSidebar), findsOneWidget);
+        expect(find.widgetWithText(AppBar, 'Kasir'), findsOneWidget);
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+      }
       await addItem('es-kopi-susu');
       await addItem('es-kopi-susu');
       await addItem('roti-bakar-cokelat');

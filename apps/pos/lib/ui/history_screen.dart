@@ -64,46 +64,34 @@ class HistoryScreen extends StatelessWidget {
                         for (final sale in register.sales)
                           SizedBox(
                             width: width,
-                            child:
-                                // TODO(rakit#433): Rakit's card opens only from its title
-                                // block; the amount and footer open the receipt too.
-                                GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  excludeFromSemantics: true,
-                                  onTap: () => _open(context, sale.id),
-                                  child: PaymentRecordCard(
-                                    key: Key('sale-${sale.receiptNumber}'),
-                                    title: Text(sale.receiptNumber),
-                                    leading: const Icon(
-                                      Icons.receipt_long_outlined,
+                            child: PaymentRecordCard(
+                              key: Key('sale-${sale.receiptNumber}'),
+                              title: Text(sale.receiptNumber),
+                              leading: const Icon(Icons.receipt_long_outlined),
+                              metadata: Text(
+                                '${l10n.formatDateTime(sale.createdAt)} · ${sale.itemCount} item · Tunai',
+                              ),
+                              trailing: AmountText(
+                                Money.idr(sale.totalIdr),
+                                variant: AmountTextVariant.total,
+                              ),
+                              hugTrailing: true,
+                              footer: Wrap(
+                                spacing: theme.space(PaymentSpace.related),
+                                runSpacing: theme.space(PaymentSpace.inline),
+                                children: [
+                                  SyncBadge(sale.syncState),
+                                  if (sale.isExample)
+                                    const PaymentBadge(
+                                      tone: StatusTone.neutral,
+                                      label: 'Contoh',
                                     ),
-                                    metadata: Text(
-                                      '${l10n.formatDateTime(sale.createdAt)} · ${sale.itemCount} item · Tunai',
-                                    ),
-                                    trailing: AmountText(
-                                      Money.idr(sale.totalIdr),
-                                      variant: AmountTextVariant.total,
-                                    ),
-                                    hugTrailing: true,
-                                    footer: Wrap(
-                                      spacing: theme.space(
-                                        PaymentSpace.related,
-                                      ),
-                                      runSpacing: theme.space(
-                                        PaymentSpace.inline,
-                                      ),
-                                      children: [
-                                        SyncBadge(sale.syncState),
-                                        if (sale.isExample)
-                                          const PaymentBadge(
-                                            tone: StatusTone.neutral,
-                                            label: 'Contoh',
-                                          ),
-                                      ],
-                                    ),
-                                    onOpen: () => _open(context, sale.id),
-                                  ),
-                                ),
+                                ],
+                              ),
+                              // The amount and badges are read-only.
+                              openWholeCard: true,
+                              onOpen: () => _open(context, sale.id),
+                            ),
                           ),
                       ],
                     );

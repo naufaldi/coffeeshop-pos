@@ -1,12 +1,16 @@
 # Rakit UI gaps found while building the register
 
-Building the Coffeeshop register on Rakit UI shows where the kit fits a point-of-sale app and where it still falls short. The app pins `rakit_ui` to exactly 0.11.0 from pub.dev; [the first section](#on-rakit-0110) is the current state. Older sections record what earlier releases lacked.
+Building the Coffeeshop register on Rakit UI shows where the kit fits a point-of-sale app and where it still falls short. The app pins `rakit_ui` to the Git tag [`v0.12.0`](https://github.com/naufaldi/flutter_ui_payment/releases/tag/v0.12.0). Older sections record what earlier releases lacked.
 
 The rule: POS never patches, forks or copies Rakit code. Each Rakit problem gets a [`from-pos` issue](https://github.com/naufaldi/flutter_ui_payment/issues?q=label%3Afrom-pos) with a repro and screenshot (images in `docs/rakit-issues/`). When POS cannot run without a workaround, the workaround is marked `// TODO(rakit#<issue>)` and removed when the fixing release is pinned.
 
+## On Rakit 0.12.0
+
+Rakit chooses the rail below 480 dp without a POS breakpoint override ([#430](https://github.com/naufaldi/flutter_ui_payment/issues/430)). The category filter uses `chipKey` in widget tests ([#431](https://github.com/naufaldi/flutter_ui_payment/issues/431)), and row tiles center their name and price in taller grid cells ([#432](https://github.com/naufaldi/flutter_ui_payment/issues/432)). History uses `openWholeCard` with a read-only amount and status badges ([#433](https://github.com/naufaldi/flutter_ui_payment/issues/433)).
+
 ## On Rakit 0.11.0
 
-0.11.0 closed most of what 0.10.0 lacked, and the app now uses the kit's version:
+0.11.0 closed most of what 0.10.0 lacked, and the app switched to the kit's version:
 
 | Was local or missing on 0.10.0 | Now from Rakit 0.11.0 |
 | --- | --- |
@@ -21,9 +25,9 @@ The rule: POS never patches, forks or copies Rakit code. Each Rakit problem gets
 | Tiles edged in the 3:1 input `border` | `PaymentTheme.cardBorder` set to the `outline` hairline |
 | Tests found a cash amount by its text | `PaymentAmountChoice.cellKey` |
 
-Problems still open on 0.11.0:
+Problems still open on 0.11.0 (fixed in 0.12.0):
 
-| Problem | Issue | What POS does now |
+| Problem | Issue | What POS did on 0.11.0 |
 | --- | --- | --- |
 | `AdaptiveNavShell` picks the sidebar by width alone, so a phone on its side (915×412 dp) gets the full sidebar instead of the rail | [#430](https://github.com/naufaldi/flutter_ui_payment/issues/430) | Passes `breakpoint: double.infinity` under 500 dp tall (`register_shell.dart`, `TODO(rakit#430)`) |
 | `PaymentCategoryChips` cannot key a single chip | [#431](https://github.com/naufaldi/flutter_ui_payment/issues/431) | The test finds the chip by its spoken label (`register_flow_test.dart`, `TODO(rakit#431)`) |

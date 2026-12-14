@@ -117,6 +117,8 @@ class _Catalog extends StatelessWidget {
                           count: count(category),
                         ),
                     ],
+                    chipKey: (i, _) =>
+                        Key('category-${_filters[i]?.name ?? 'all'}'),
                     selectedIndex: _filters.indexOf(register.category),
                     onSelected: (i) => register.filter(_filters[i]),
                   ),

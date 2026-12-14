@@ -100,7 +100,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Online'), findsOneWidget);
     expect((services.sync as FakeSyncGateway).accepted, hasLength(1));
-    expect(find.byKey(const Key('sale-CS-0001')), findsOneWidget);
+
+    // The passive footer opens the same receipt as the title or amount.
+    final footer = find.descendant(
+      of: find.byKey(const Key('sale-CS-0001')),
+      matching: find.byType(PaymentSyncBadge),
+    );
+    await tester.tap(footer);
+    await tester.pumpAndSettle();
+    expect(find.text('Struk CS-0001'), findsOneWidget);
   });
 
   testWidgets('a failed local save keeps the cart and shows no receipt', (
@@ -134,10 +142,7 @@ void main() {
     expect(find.byKey(const Key('pay-cash')), findsOneWidget);
     expect(find.text('Pesanan'), findsOneWidget);
 
-    // A category chip filters the grid and says how many items it holds.
-    // TODO(rakit#431): Rakit's chips take no per-chip key, so the
-    // test finds the chip by its spoken label.
-    final semantics = tester.ensureSemantics();
+    // A category chip filters the grid.
     // The taller tiles scrolled the chips away while ringing up.
     await tester.scrollUntilVisible(
       find.byKey(const Key('categories')),
@@ -150,16 +155,11 @@ void main() {
           .first,
     );
     await tester.pumpAndSettle();
-    final food = find.descendant(
-      of: find.byKey(const Key('categories')),
-      matching: find.bySemanticsLabel('Makanan, 3 item'),
-    );
-    expect(food, findsOneWidget);
+    final food = find.byKey(const Key('category-food'));
     await tester.ensureVisible(food);
     await tester.pumpAndSettle();
     await tester.tap(food);
     await tester.pumpAndSettle();
-    semantics.dispose();
     expect(find.byKey(const Key('add-es-kopi-susu')), findsNothing);
     expect(find.byKey(const Key('add-roti-bakar-keju')), findsOneWidget);
 

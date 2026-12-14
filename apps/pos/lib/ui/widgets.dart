@@ -11,15 +11,15 @@ import 'theme.dart';
 
 String rupiah(int amount) => const MoneyFormat('id').format(Money.idr(amount));
 
-/// Width at which the register shows the sidebar and the menu beside the cart.
+/// Minimum width for the register sidebar.
 const wideBreakpoint = 840.0;
 
-/// A tablet: wide and tall enough for the menu and cart side by side.
+/// Matches Rakit's sidebar cutoff so the app bar doesn't repeat its brand.
 bool isWide(BuildContext context) =>
-    MediaQuery.sizeOf(context).width >= wideBreakpoint && !isShort(context);
+    MediaQuery.sizeOf(context).width >= wideBreakpoint &&
+    MediaQuery.sizeOf(context).height >= 480;
 
-/// A phone in landscape, even a 915 dp wide one: too short for a bottom bar,
-/// tall tiles or a side cart.
+/// Too short for tall tiles or a side cart, even on a wide landscape phone.
 bool isShort(BuildContext context) => MediaQuery.sizeOf(context).height < 500;
 
 /// A tablet in either orientation: larger text, two-column steps.

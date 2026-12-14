@@ -46,9 +46,7 @@ class RegisterShell extends StatelessWidget {
     });
     return AdaptiveNavShell(
       title: title,
-      // TODO(rakit#430): the shell picks the sidebar by width alone, so a
-      // wide phone on its side would get it; keep the rail there.
-      breakpoint: isShort(context) ? double.infinity : wideBreakpoint,
+      breakpoint: wideBreakpoint,
       splitBreakpoint: splitBreakpoint,
       // The sidebar runs full height with the brand on top; the bar with
       // the section name and sync status sits over the content only.
