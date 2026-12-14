@@ -24,14 +24,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   /// shortfall message under the field is never hidden (200% text).
   final _belowField = GlobalKey();
 
-  void _revealShortfall() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    final target = _belowField.currentContext;
-    if (target == null || !target.mounted) return;
-    Scrollable.ensureVisible(
-      target,
-      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-    );
-  });
+  /// The failed-save banner, which appears at the end of a long screen.
+  final _saveError = GlobalKey();
+
+  /// Scrolls [key]'s widget just above the save bar after this frame.
+  void _reveal(GlobalKey key) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = key.currentContext;
+        if (target == null || !target.mounted) return;
+        Scrollable.ensureVisible(
+          target,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
+      });
 
   void pick(int amount) => setState(() {
     cash = amount;
@@ -40,7 +45,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Future<void> save(RegisterController register) async {
     final sale = await register.checkoutCash(cash!);
-    if (sale == null || !mounted) return;
+    if (!mounted) return;
+    if (sale == null) {
+      if (register.saveError != null) _reveal(_saveError);
+      return;
+    }
     await Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(
         builder: (_) => ReceiptScreen(saleId: sale.id, justSaved: true),
@@ -56,8 +65,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final type = PaymentType.of(context);
     final total = register.cartTotalIdr;
     final short = cash != null && cash! < total;
-    if (short && MediaQuery.viewInsetsOf(context).bottom > 0) {
-      _revealShortfall();
+    final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
+    if (short && keyboardUp) {
+      _reveal(_belowField);
     }
     final options = [
       PaymentAmountOption(Money.idr(total), label: 'Uang pas'),
@@ -140,6 +150,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           if (register.saveError != null) ...[
             SizedBox(height: theme.space(PaymentSpace.block)),
             PaymentBanner(
+              key: _saveError,
               tone: StatusTone.danger,
               icon: Icons.error_outline,
               title: 'Gagal menyimpan',
@@ -202,11 +213,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ],
             ),
           ),
-          // While the keyboard is up the amount, its error and the change
-          // need the room; Done closes it and brings the save action back.
-          if (MediaQuery.viewInsetsOf(context).bottom == 0)
+          // On a tablet Save stays above the keyboard, so the cashier never
+          // has to close it first; while it is up the bar drops the total,
+          // which the order card already shows. A phone has no room for the
+          // bar over its keyboard: Done closes it and brings Save back.
+          if (tablet || !keyboardUp)
             PaymentActionBar(
-              total: Money.idr(total),
+              total: keyboardUp ? null : Money.idr(total),
               action: PaymentButton(
                 key: const Key('save-sale'),
                 label: 'Simpan penjualan',

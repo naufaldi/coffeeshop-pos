@@ -1,5 +1,7 @@
 import 'package:coffeeshop_pos/app.dart';
 import 'package:coffeeshop_pos/services/fake_services.dart';
+import 'package:coffeeshop_pos/services/local_store.dart';
+import 'package:coffeeshop_pos/services/services.dart';
 import 'package:coffeeshop_pos/ui/menu_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,18 +27,30 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> launch(WidgetTester tester, Size size, double scale) async {
+  Future<RegisterServices> launch(
+    WidgetTester tester,
+    Size size,
+    double scale,
+  ) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = scale;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await tester.pumpWidget(
-      CoffeeshopApp(services: fakeServices(syncLatency: Duration.zero)),
-    );
+    final services = fakeServices(syncLatency: Duration.zero);
+    await tester.pumpWidget(CoffeeshopApp(services: services));
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('start-guest')));
+    return services;
   }
+
+  /// The pinned bar holding Save, whose top edge ends the visible content.
+  Rect saveBar(WidgetTester tester) => tester.getRect(
+    find.ancestor(
+      of: find.byKey(const Key('save-sale')),
+      matching: find.byType(PaymentActionBar),
+    ),
+  );
 
   Future<void> resize(WidgetTester tester, Size size) async {
     tester.view.physicalSize = size;
@@ -126,8 +140,8 @@ void main() {
     ('landscape', landscape),
     ('portrait', portrait),
   ]) {
-    testWidgets('200% text: tender error shows above the keyboard, '
-        'then Save and the receipt are reachable ($name)', (tester) async {
+    testWidgets('200% text with the keyboard up: the shortfall and Save stay '
+        'on screen, and Save works without closing it ($name)', (tester) async {
       await launch(tester, size, 2.0);
       await ringUp(tester);
       await tap(tester, find.byKey(const Key('pay-cash')));
@@ -148,30 +162,60 @@ void main() {
       await tester.enterText(field, '40000');
       await tester.pumpAndSettle();
 
-      // The field and its shortfall sit above the keyboard, uncut.
-      final visibleBottom = size.height - keyboard;
+      // Save stays above the keyboard; the field and its shortfall sit
+      // above Save, uncut.
+      final save = find.byKey(const Key('save-sale'));
+      expect(save, findsOneWidget);
+      expect(
+        tester.getRect(save).bottom,
+        lessThanOrEqualTo(size.height - keyboard),
+      );
       final error = find.text('Uang kurang Rp8.000');
       expect(error, findsOneWidget);
-      expect(tester.getRect(error).bottom, lessThanOrEqualTo(visibleBottom));
+      expect(
+        tester.getRect(error).bottom,
+        lessThanOrEqualTo(saveBar(tester).top),
+      );
       expect(tester.getRect(field).top, greaterThanOrEqualTo(0));
-      expect(tester.getRect(field).bottom, lessThanOrEqualTo(visibleBottom));
 
-      // Typing enough cash clears it; closing the keyboard brings Save back.
+      // Enough cash clears it; Save works with the keyboard still up.
       await tester.enterText(field, '50000');
       await tester.pumpAndSettle();
       expect(error, findsNothing);
-      tester.view.resetViewInsets();
-      await tester.pumpAndSettle();
-      final save = find.byKey(const Key('save-sale'));
-      expect(tester.getRect(save).bottom, lessThanOrEqualTo(size.height));
       expect(tester.getSize(save).height, greaterThanOrEqualTo(48));
       await tester.tap(save);
       await tester.pumpAndSettle();
       expect(find.text('Struk CS-0001'), findsOneWidget);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
       final next = find.byKey(const Key('new-sale'));
       expect(tester.getRect(next).bottom, lessThanOrEqualTo(size.height));
       await tester.tap(next);
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('200% text: a failed save shows its error above the save '
+        'bar, and the retry saves once ($name)', (tester) async {
+      final services = await launch(tester, size, 2.0);
+      await ringUp(tester);
+      await tap(tester, find.byKey(const Key('pay-cash')));
+      await tap(tester, find.byKey(const Key('cash-50000')));
+
+      (services.store as DriftSaleStore).failNextWrite = true;
+      await tester.tap(find.byKey(const Key('save-sale')));
+      await tester.pumpAndSettle();
+      final banner = find.ancestor(
+        of: find.text('Gagal menyimpan'),
+        matching: find.byType(PaymentBanner),
+      );
+      expect(banner, findsOneWidget);
+      final rect = tester.getRect(banner);
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(rect.bottom, lessThanOrEqualTo(saveBar(tester).top));
+
+      await tester.tap(find.byKey(const Key('save-sale')));
+      await tester.pumpAndSettle();
+      expect(find.text('Struk CS-0001'), findsOneWidget);
     });
   }
 }
