@@ -1,6 +1,34 @@
 # Rakit UI gaps found while building the register
 
-Building the Coffeeshop register UI on Rakit UI showed where the kit fits a point-of-sale app and where the app had to fill in. The app is on Rakit 0.10.0 now; [the first section](#on-rakit-0100-espresso-redesign) is the current state. The older tables below record what 0.9.0 lacked, and most of those rows are fixed in 0.10.0. Local pieces live in `apps/pos/lib/ui/widgets.dart` on Rakit tokens.
+Building the Coffeeshop register on Rakit UI shows where the kit fits a point-of-sale app and where it still falls short. The app pins `rakit_ui` to exactly 0.11.0 from pub.dev; [the first section](#on-rakit-0110) is the current state. Older sections record what earlier releases lacked.
+
+The rule: POS never patches, forks or copies Rakit code. Each Rakit problem gets a [`from-pos` issue](https://github.com/naufaldi/flutter_ui_payment/issues?q=label%3Afrom-pos) with a repro and screenshot (images in `docs/rakit-issues/`). When POS cannot run without a workaround, the workaround is marked `// TODO(rakit#<issue>)` and removed when the fixing release is pinned.
+
+## On Rakit 0.11.0
+
+0.11.0 closed most of what 0.10.0 lacked, and the app now uses the kit's version:
+
+| Was local or missing on 0.10.0 | Now from Rakit 0.11.0 |
+| --- | --- |
+| Git dependency on tag `v0.10.0` | `rakit_ui: 0.11.0` from pub.dev |
+| `CategoryChip` in `widgets.dart` with the warm `chip` count | `PaymentCategoryChips` with counts; the selected chip is filled in the dark action color |
+| `SyncStatusButton` on `PaymentBadge` | `PaymentSyncBadge.connection` with `label` (short text) and `onPressed` (opens the sync sheet) |
+| Material `NavigationBar` and `NavigationRail` | `AdaptiveNavShell(compactNavigation: bar, railBreakpoint:)` |
+| `MaterialApp.builder` swapping `typeScale` by width and large text | `PaymentTheme.typeScaleByShortestSide: {600: 1.15}` |
+| Category glyph on a 48 dp block | `PaymentProductTile.mediaAspectRatio` (4:3 picture area) |
+| Whole tile as the only add target | `PaymentProductTile.onAdd`, a dark "+" with its own 48 dp target |
+| Grid row height recomputed from Rakit's internal sizes | `PaymentProductTile.gridExtent` |
+| Tiles edged in the 3:1 input `border` | `PaymentTheme.cardBorder` set to the `outline` hairline |
+| Tests found a cash amount by its text | `PaymentAmountChoice.cellKey` |
+
+Problems still open on 0.11.0:
+
+| Problem | Issue | What POS does now |
+| --- | --- | --- |
+| `AdaptiveNavShell` picks the sidebar by width alone, so a phone on its side (915×412 dp) gets the full sidebar instead of the rail | [#430](https://github.com/naufaldi/flutter_ui_payment/issues/430) | Passes `breakpoint: double.infinity` under 500 dp tall (`register_shell.dart`, `TODO(rakit#430)`) |
+| `PaymentCategoryChips` cannot key a single chip | [#431](https://github.com/naufaldi/flutter_ui_payment/issues/431) | The test finds the chip by its spoken label (`register_flow_test.dart`, `TODO(rakit#431)`) |
+| The row layout of `PaymentProductTile` sits at the top of a `gridExtent` row when the name takes one line, leaving an empty band below | [#432](https://github.com/naufaldi/flutter_ui_payment/issues/432) | Nothing; the band shows at large text and on short screens |
+| `PaymentRecordCard.onOpen` misses the amount and footer (first seen on 0.9.0) | [#433](https://github.com/naufaldi/flutter_ui_payment/issues/433) | An outer `GestureDetector` opens the receipt (`history_screen.dart`, `TODO(rakit#433)`) |
 
 ## On Rakit 0.10.0 (espresso redesign)
 
@@ -22,7 +50,7 @@ The espresso and black redesign (`DESIGN.md`) moved the app to Rakit 0.10.0 and 
 | Two status bands on a receipt | `PaymentReceipt(showStatus: false)` |
 | Start-aligned empty order | `StateMessage(layout: stacked)` |
 
-Problems hit on 0.10.0. None is fixed in Rakit here.
+Problems hit on 0.10.0. All but the record card target ([#433](https://github.com/naufaldi/flutter_ui_payment/issues/433)) are fixed in 0.11.0.
 
 | Problem | What the app needed | What the app did instead | Suggested Rakit change |
 | --- | --- | --- | --- |

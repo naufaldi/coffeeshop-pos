@@ -76,23 +76,18 @@ class _Catalog extends StatelessWidget {
     final tileGap = theme.space(
       tablet ? PaymentSpace.group : PaymentSpace.block,
     );
-    // How much text grows: the person's scale times Rakit's tablet scale.
-    final k = MediaQuery.textScalerOf(context).scale(16) / 16;
-    final ts = theme.typeScale;
-    final largeText = PaymentType.isLarge(context);
     // A short row when height is short or text is large: a tall tile would
     // show barely one item per screen.
-    final row = isShort(context) || largeText;
-    final nameLines = 2;
-    // Rakit's tile sizes to its content; the grid row fits the tallest tile:
-    // padding, media, gap, two lines of 15/20 label, gap, a 15/20 amount,
-    // and the tile's 1 dp border on both edges.
-    final pad = theme.space(PaymentSpace.block) + 1;
-    final nameHeight = nameLines * 20 * ts * k;
-    final amountHeight = 20 * ts * k;
-    final extent = row
-        ? 2 * pad + (nameHeight + amountHeight).clamp(40, 1000) + 4
-        : 2 * pad + 48 + pad + nameHeight + 4 + amountHeight + 4;
+    final row = isShort(context) || PaymentType.isLarge(context);
+    final layout = row
+        ? PaymentProductTileLayout.row
+        : PaymentProductTileLayout.stacked;
+    // A large picture above the name on a grid tile.
+    final mediaAspectRatio = row ? null : 4 / 3;
+    final k = MediaQuery.textScalerOf(context).scale(16) / 16;
+    // Grid tiles grow up to this width; row tiles need at least this much
+    // so a name beside the count and the "+" never breaks mid-word.
+    final tileWidth = row ? 240 * k : (tablet ? 220 : 180) * k;
     int count(MenuCategory? c) => c == null
         ? register.catalog.length
         : register.catalog.where((i) => i.category == c).length;
@@ -113,19 +108,17 @@ class _Catalog extends StatelessWidget {
                 ],
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final category in _filters) ...[
-                        CategoryChip(
-                          key: Key('category-${category?.name ?? 'all'}'),
-                          label: category?.label ?? 'Semua',
+                  child: PaymentCategoryChips(
+                    key: const Key('categories'),
+                    categories: [
+                      for (final category in _filters)
+                        PaymentCategory(
+                          category?.label ?? 'Semua',
                           count: count(category),
-                          selected: register.category == category,
-                          onTap: () => register.filter(category),
                         ),
-                        SizedBox(width: theme.space(PaymentSpace.related)),
-                      ],
                     ],
+                    selectedIndex: _filters.indexOf(register.category),
+                    onSelected: (i) => register.filter(_filters[i]),
                   ),
                 ),
               ],
@@ -134,30 +127,43 @@ class _Catalog extends StatelessWidget {
         ),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(gap, tileGap, gap, gap),
-          sliver: SliverGrid(
-            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: row
-                  ? (260 * k).clamp(260, 520)
-                  : (tablet ? 220 : 200) * k,
-              mainAxisExtent: extent,
-              crossAxisSpacing: tileGap,
-              mainAxisSpacing: tileGap,
-            ),
-            delegate: SliverChildListDelegate([
-              for (final item in register.visibleCatalog)
-                PaymentProductTile(
-                  key: Key('add-${item.id}'),
-                  name: item.name,
-                  price: Money.idr(item.priceIdr),
-                  media: ProductArt(item.category),
-                  quantity: register.quantityOf(item.id),
-                  layout: row
-                      ? PaymentProductTileLayout.row
-                      : PaymentProductTileLayout.stacked,
-                  nameMaxLines: nameLines,
-                  onPressed: () => register.add(item.id),
+          // Every row gets the height Rakit computes for the cell width, so
+          // two name lines fit at any text size.
+          sliver: SliverLayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.crossAxisExtent;
+              final fit = (width + tileGap) / (tileWidth + tileGap);
+              final columns = (row ? fit.floor() : fit.ceil()).clamp(1, 12);
+              final cell = (width - tileGap * (columns - 1)) / columns;
+              return SliverGrid(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  mainAxisExtent: PaymentProductTile.gridExtent(
+                    context,
+                    width: cell,
+                    layout: layout,
+                    mediaAspectRatio: mediaAspectRatio,
+                    add: true,
+                  ),
+                  crossAxisSpacing: tileGap,
+                  mainAxisSpacing: tileGap,
                 ),
-            ]),
+                delegate: SliverChildListDelegate([
+                  for (final item in register.visibleCatalog)
+                    PaymentProductTile(
+                      key: Key('add-${item.id}'),
+                      name: item.name,
+                      price: Money.idr(item.priceIdr),
+                      media: ProductArt(item.category),
+                      quantity: register.quantityOf(item.id),
+                      layout: layout,
+                      mediaAspectRatio: mediaAspectRatio,
+                      onPressed: () => register.add(item.id),
+                      onAdd: () => register.add(item.id),
+                    ),
+                ]),
+              );
+            },
           ),
         ),
       ],

@@ -69,10 +69,7 @@ void main() {
         await tap(const Key('open-cart'));
       }
       await tap(const Key('pay-cash'));
-      final fifty = find.descendant(
-        of: find.byKey(const Key('cash-amounts')),
-        matching: find.text('Rp50.000'),
-      );
+      final fifty = find.byKey(const Key('cash-50000'));
       await tester.ensureVisible(fifty);
       await tester.pumpAndSettle();
       await tester.tap(fifty);

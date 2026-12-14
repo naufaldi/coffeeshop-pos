@@ -20,7 +20,7 @@ abstract final class Palette {
   static const surface = Color(0xFFFEFDFC);
 
   /// oklch(0.938 0.004 75): the neutral grey tile behind product art,
-  /// unselected chips.
+  /// category counts.
   static const surfaceMuted = Color(0xFFECEAE8);
 
   /// oklch(0.902 0.005 75): hairlines and card edges only.
@@ -47,11 +47,6 @@ abstract final class Palette {
 
   /// oklch(0.760 0.010 65): muted text on [action] (7.8:1).
   static const onActionMuted = Color(0xFFB6B0AB);
-
-  /// oklch(0.880 0.080 78) and oklch(0.330 0.060 65): the one warm
-  /// highlight, the selected category's count (8.6:1).
-  static const chip = Color(0xFFF5D29C);
-  static const onChip = Color(0xFF4A2E10);
 }
 
 /// Soft status pills: foreground on its tint, each at least 5.4:1.
@@ -110,10 +105,6 @@ IconData categoryIcon(MenuCategory category) => switch (category) {
 
 const fontFamily = 'PlusJakartaSans';
 
-/// Rakit's type roles on a counter tablet: 15 sp rows become 17 sp. Phones
-/// and large text keep 1, so 200% text still fits (Rakit B4).
-const tabletTypeScale = 1.15;
-
 /// App-owned text: titles above the menu and the order.
 abstract final class PosText {
   /// Panel titles ("Menu", "Pesanan"): tighter tracking as size grows.
@@ -137,7 +128,7 @@ abstract final class PosText {
   );
 }
 
-PaymentTheme paymentTheme({double typeScale = 1}) {
+PaymentTheme paymentTheme() {
   final scheme = _scheme;
   return PaymentTheme.fromColorScheme(scheme).copyWith(
     accent: Palette.action,
@@ -158,7 +149,13 @@ PaymentTheme paymentTheme({double typeScale = 1}) {
     controlRadius: 12,
     tagRadius: 999,
     sheetRadius: 24,
-    typeScale: typeScale,
+    // Rakit's roles grow 15% once the shortest side reaches 600 dp, so a
+    // 15 sp row reads 17 sp from arm's length. Phones and large text keep 1
+    // so 200% still fits (DESIGN.md, Type).
+    typeScaleByShortestSide: const {600: 1.15},
+    // Product tiles and chips rest on the hairline; the tile's dark "+" is
+    // the cue that it is a control.
+    cardBorder: Palette.outline,
     amountWeight: FontWeight.w700,
   );
 }
@@ -201,15 +198,6 @@ ThemeData buildTheme() {
         letterSpacing: -0.1,
         color: Palette.ink,
       ),
-    ),
-    navigationBarTheme: const NavigationBarThemeData(
-      backgroundColor: Palette.surface,
-      indicatorColor: Palette.surfaceMuted,
-      surfaceTintColor: Colors.transparent,
-    ),
-    navigationRailTheme: const NavigationRailThemeData(
-      backgroundColor: Palette.canvas,
-      indicatorColor: Palette.surfaceMuted,
     ),
     dividerTheme: const DividerThemeData(color: Palette.outline),
     // The next step of the flow fades in and rises 8 dp; going back only

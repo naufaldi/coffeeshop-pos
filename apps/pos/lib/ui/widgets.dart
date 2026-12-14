@@ -1,6 +1,5 @@
-/// Layout helpers and the pieces Rakit UI 0.10.0 does not provide (see
-/// docs/rakit-gaps.md): the app-bar sync button, category chips with counts
-/// and the order line. They are built on Rakit tokens and primitives.
+/// Layout helpers, the product art stand-in and the order line, built on
+/// Rakit tokens and widgets.
 library;
 
 import 'package:flutter/material.dart';
@@ -8,7 +7,6 @@ import 'package:rakit_ui/rakit_ui.dart';
 
 import '../domain/models.dart';
 import '../register/register_controller.dart';
-import 'sync_sheet.dart';
 import 'theme.dart';
 
 String rupiah(int amount) => const MoneyFormat('id').format(Money.idr(amount));
@@ -55,63 +53,6 @@ class SyncBadge extends StatelessWidget {
   });
 }
 
-/// App-bar indicator of connection and queued sales. Opens the sync sheet.
-class SyncStatusButton extends StatelessWidget {
-  const SyncStatusButton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final register = RegisterScope.of(context);
-    final pending = register.pendingSales.length;
-    // On a phone, or at large text, the badge keeps only the essentials so
-    // the app bar title still fits; the spoken label stays complete.
-    final compact =
-        MediaQuery.sizeOf(context).width /
-            MediaQuery.textScalerOf(context).scale(1) <
-        480;
-    final (tone, icon, label) = switch ((register.online, register.syncing)) {
-      (false, _) => (
-        StatusTone.warning,
-        Icons.cloud_off_outlined,
-        pending == 0 ? 'Offline' : 'Offline · $pending tertunda',
-      ),
-      (true, true) => (StatusTone.info, Icons.sync, 'Menyinkronkan'),
-      (true, false) => (
-        pending == 0 ? StatusTone.success : StatusTone.warning,
-        pending == 0 ? Icons.cloud_done_outlined : Icons.cloud_upload_outlined,
-        pending == 0 ? 'Online · tersinkron' : 'Online · $pending tertunda',
-      ),
-    };
-    final shown = !compact
-        ? label
-        : switch ((register.online, register.syncing)) {
-            (_, true) => 'Sinkron…',
-            (false, _) => pending == 0 ? 'Offline' : 'Offline · $pending',
-            (true, false) => pending == 0 ? 'Online' : '$pending tertunda',
-          };
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(end: 8),
-      child: Semantics(
-        button: true,
-        label: 'Status sinkronisasi: $label',
-        excludeSemantics: true,
-        onTap: () => showSyncSheet(context),
-        child: InkWell(
-          key: const Key('sync-status'),
-          borderRadius: BorderRadius.circular(24),
-          onTap: () => showSyncSheet(context),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Center(
-              child: PaymentBadge(tone: tone, icon: icon, label: shown),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// A product's picture: its category glyph on the neutral grey tile, the
 /// stand-in for a product photo. Clipped by the slot it sits in.
 class ProductArt extends StatelessWidget {
@@ -139,100 +80,6 @@ class ProductArt extends StatelessWidget {
           size: box.biggest.shortestSide.isFinite
               ? box.biggest.shortestSide * 0.45
               : 24,
-        ),
-      ),
-    );
-  }
-}
-
-/// One category filter: a label and its item count. Rakit has no selectable
-/// chip with a count (docs/rakit-gaps.md).
-class CategoryChip extends StatelessWidget {
-  const CategoryChip({
-    super.key,
-    required this.label,
-    required this.count,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final int count;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = PaymentTheme.of(context);
-    final type = PaymentType.of(context);
-    // Switching category happens many times an hour: no animation.
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '$label, $count item',
-      excludeSemantics: true,
-      child: PaymentPressScale(
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: theme.controlBorderRadius,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-              child: Center(
-                widthFactor: 1,
-                child: Container(
-                  padding: EdgeInsetsDirectional.fromSTEB(
-                    theme.space(PaymentSpace.block),
-                    theme.space(PaymentSpace.inline) + 2,
-                    theme.space(PaymentSpace.related),
-                    theme.space(PaymentSpace.inline) + 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected ? theme.surface : null,
-                    borderRadius: theme.controlBorderRadius,
-                    border: Border.all(color: theme.outline),
-                    boxShadow: selected ? cardShadow : null,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        label,
-                        style: type.label.copyWith(
-                          color: selected
-                              ? theme.textPrimary
-                              : theme.textSecondary,
-                          fontWeight: selected ? FontWeight.w600 : null,
-                        ),
-                      ),
-                      SizedBox(width: theme.space(PaymentSpace.related)),
-                      Container(
-                        constraints: const BoxConstraints(minWidth: 24),
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        decoration: BoxDecoration(
-                          color: selected ? Palette.chip : theme.surfaceMuted,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          '$count',
-                          textAlign: TextAlign.center,
-                          style: type
-                              .tabular(type.caption)
-                              .copyWith(
-                                color: selected
-                                    ? Palette.onChip
-                                    : theme.textSecondary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
         ),
       ),
     );

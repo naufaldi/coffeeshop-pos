@@ -23,10 +23,23 @@ Future<RegisterServices> _launch(WidgetTester tester, Size size) async {
 }
 
 Future<void> _ringUpP2Order(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('add-es-kopi-susu')));
-  await tester.tap(find.byKey(const Key('add-es-kopi-susu')));
-  await tester.tap(find.byKey(const Key('add-roti-bakar-cokelat')));
-  await tester.pumpAndSettle();
+  for (final id in ['es-kopi-susu', 'es-kopi-susu', 'roti-bakar-cokelat']) {
+    final tile = find.byKey(Key('add-$id'));
+    await tester.scrollUntilVisible(
+      tile,
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+  }
 }
 
 void main() {
@@ -60,12 +73,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Bayar tunai'), findsOneWidget);
 
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('cash-amounts')),
-        matching: find.text('Rp50.000'),
-      ),
-    );
+    await tester.tap(find.byKey(const Key('cash-50000')));
     await tester.pumpAndSettle();
     expect(
       tester.widget<AmountText>(find.byKey(const Key('change'))).money,
@@ -104,12 +112,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pay-cash')));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('cash-amounts')),
-        matching: find.text('Rp50.000'),
-      ),
-    );
+    await tester.tap(find.byKey(const Key('cash-50000')));
     await tester.pumpAndSettle();
 
     (services.store as InMemorySaleStore).failNextSave = true;
@@ -132,17 +135,31 @@ void main() {
     expect(find.text('Pesanan'), findsOneWidget);
 
     // A category chip filters the grid and says how many items it holds.
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('category-food')),
-        matching: find.text('3'),
-      ),
-      findsOneWidget,
+    // TODO(rakit#431): Rakit's chips take no per-chip key, so the
+    // test finds the chip by its spoken label.
+    final semantics = tester.ensureSemantics();
+    // The taller tiles scrolled the chips away while ringing up.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('categories')),
+      -100,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
-    await tester.ensureVisible(find.byKey(const Key('category-food')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('category-food')));
+    final food = find.descendant(
+      of: find.byKey(const Key('categories')),
+      matching: find.bySemanticsLabel('Makanan, 3 item'),
+    );
+    expect(food, findsOneWidget);
+    await tester.ensureVisible(food);
     await tester.pumpAndSettle();
+    await tester.tap(food);
+    await tester.pumpAndSettle();
+    semantics.dispose();
     expect(find.byKey(const Key('add-es-kopi-susu')), findsNothing);
     expect(find.byKey(const Key('add-roti-bakar-keju')), findsOneWidget);
 

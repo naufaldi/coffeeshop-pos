@@ -65,8 +65,8 @@ class HistoryScreen extends StatelessWidget {
                           SizedBox(
                             width: width,
                             child:
-                                // Rakit's card opens only from its title block; the amount
-                                // and footer should open the receipt too.
+                                // TODO(rakit#433): Rakit's card opens only from its title
+                                // block; the amount and footer open the receipt too.
                                 GestureDetector(
                                   behavior: HitTestBehavior.opaque,
                                   excludeFromSemantics: true,

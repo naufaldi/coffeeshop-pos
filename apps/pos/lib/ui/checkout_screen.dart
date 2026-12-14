@@ -93,6 +93,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             key: const Key('cash-amounts'),
             options: options,
             selected: picked,
+            cellKey: (option) => Key(
+              'cash-${option.label == null ? option.amount.minorUnits : 'exact'}',
+            ),
             onSelected: (option) => pick(option.amount.minorUnits),
           ),
           SizedBox(height: theme.space(PaymentSpace.group)),

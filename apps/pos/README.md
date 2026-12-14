@@ -1,6 +1,6 @@
 # Coffeeshop POS app (UI slice)
 
-A clickable Flutter register built with [Rakit UI 0.10.0](https://github.com/naufaldi/flutter_ui_payment/tree/v0.10.0), pinned to its git tag until it reaches pub.dev. The look follows [DESIGN.md](../../DESIGN.md). It covers the whole guest flow: launch, **Coba Coffeeshop**, the menu, the cart, cash checkout with change, the receipt, sales history and the offline/sync status.
+A clickable Flutter register built with [Rakit UI 0.11.0](https://pub.dev/packages/rakit_ui/versions/0.11.0), pinned to exactly that release. The look follows [DESIGN.md](../../DESIGN.md). It covers the whole guest flow: launch, **Coba Coffeeshop**, the menu, the cart, cash checkout with change, the receipt, sales history and the offline/sync status.
 
 The data and services are fakes in memory (`lib/services/fake_services.dart`) behind the interfaces in `lib/services/services.dart`. Drift storage, the Worker sync client and Clerk replace them later without changing the screens. Nothing survives a process restart yet, and there is no network, Clerk key or real payment.
 
@@ -24,7 +24,7 @@ Try this flow:
 5. **Riwayat** lists it with the example receipts. Tap the status badge, or open **Demo**, and switch **Koneksi internet** on: the sale moves to **Menyinkronkan**, then **Tersinkron**.
 6. **Demo** also has **Gagalkan penyimpanan berikutnya** (the cart stays when a save fails) and **Reset demo**.
 
-Rotate the emulator mid-order: the cart stays. Landscape phones get a side rail instead of the bottom bar. For 200% text, set the font scale with `adb shell settings put system font_scale 2.0` (reset with `1.0`).
+Rotate the emulator mid-order: the cart stays. Landscape phones get Rakit's rail instead of its bottom bar. For 200% text, set the font scale with `adb shell settings put system font_scale 2.0` (reset with `1.0`).
 
 ## Layout
 
