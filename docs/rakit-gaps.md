@@ -1,18 +1,22 @@
 # Rakit UI gaps found while building the register
 
-Building the Coffeeshop register on Rakit UI shows where the kit fits a point-of-sale app and where it still falls short. The app pins `rakit_ui` to the Git tag [`v0.12.0`](https://github.com/naufaldi/flutter_ui_payment/releases/tag/v0.12.0). Older sections record what earlier releases lacked.
+Building the Coffeeshop register on Rakit UI shows where the kit fits a point-of-sale app and where it still falls short. The app pins `rakit_ui` to the Git tag [`v0.12.1`](https://github.com/naufaldi/flutter_ui_payment/releases/tag/v0.12.1). Older sections record what earlier releases lacked.
 
 The rule: POS never patches, forks or copies Rakit code. Each Rakit problem gets a [`from-pos` issue](https://github.com/naufaldi/flutter_ui_payment/issues?q=label%3Afrom-pos) with a repro and screenshot (images in `docs/rakit-issues/`). When POS cannot run without a workaround, the workaround is marked `// TODO(rakit#<issue>)` and removed when the fixing release is pinned.
+
+## On Rakit 0.12.1
+
+`PaymentReceipt` gives the selectable transaction ID a 48 dp minimum target even without a copy button ([#441](https://github.com/naufaldi/flutter_ui_payment/issues/441)). The POS tablet test runs the standard Android tap-target check with no exception for `ID transaksi`. This release also fixes the selectable `PaymentCode` value ([#444](https://github.com/naufaldi/flutter_ui_payment/issues/444)); POS does not use that widget.
 
 ## On Rakit 0.12.0
 
 Rakit chooses the rail below 480 dp without a POS breakpoint override ([#430](https://github.com/naufaldi/flutter_ui_payment/issues/430)). The category filter uses `chipKey` in widget tests ([#431](https://github.com/naufaldi/flutter_ui_payment/issues/431)), and row tiles center their name and price in taller grid cells ([#432](https://github.com/naufaldi/flutter_ui_payment/issues/432)). History uses `openWholeCard` with a read-only amount and status badges ([#433](https://github.com/naufaldi/flutter_ui_payment/issues/433)).
 
-Still open on 0.12.0:
+Still open on 0.12.0 (fixed in 0.12.1):
 
-| Problem | Issue | What POS does |
+| Problem | Issue | What POS did on 0.12.0 |
 | --- | --- | --- |
-| `PaymentReceipt` makes the transaction ID a selectable long-press target only 23 dp tall, below Android's 48 dp minimum | [#441](https://github.com/naufaldi/flutter_ui_payment/issues/441) | The tablet tap-target check skips that one node (`tablet_accessibility_test.dart`, `TODO(rakit#441)`) |
+| `PaymentReceipt` made the transaction ID a selectable long-press target only 23 dp tall, below Android's 48 dp minimum | [#441](https://github.com/naufaldi/flutter_ui_payment/issues/441) | The tablet tap-target check skipped that one node |
 
 ## On Rakit 0.11.0
 

@@ -664,11 +664,11 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "v0.12.0"
-      resolved-ref: "1737e6cdf12240c91202c6997ed897cc9d54b36e"
+      ref: "v0.12.1"
+      resolved-ref: "28ebc9c842359d85a586aae5f5358eb318fd95ba"
       url: "https://github.com/naufaldi/flutter_ui_payment.git"
     source: git
-    version: "0.12.0"
+    version: "0.12.1"
   recase:
     dependency: transitive
     description:

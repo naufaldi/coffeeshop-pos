@@ -14,7 +14,7 @@ dependencies:
   rakit_ui:
     git:
       url: https://github.com/naufaldi/flutter_ui_payment.git
-      ref: v0.12.0
+      ref: v0.12.1
   drift: 2.35.4
   drift_flutter: 0.3.1
   http: 1.6.0

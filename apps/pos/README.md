@@ -1,6 +1,6 @@
 # Coffeeshop POS app
 
-A clickable Flutter register built with [Rakit UI 0.12.0](https://github.com/naufaldi/flutter_ui_payment/releases/tag/v0.12.0), pinned to the Git tag `v0.12.0`. The look follows [DESIGN.md](../../DESIGN.md). It covers the whole guest flow: launch, **Coba Coffeeshop**, the menu, the cart, cash checkout with change, the receipt, sales history and the local storage status.
+A clickable Flutter register built with [Rakit UI 0.12.1](https://github.com/naufaldi/flutter_ui_payment/releases/tag/v0.12.1), pinned to the Git tag `v0.12.1`. The look follows [DESIGN.md](../../DESIGN.md). It covers the whole guest flow: launch, **Coba Coffeeshop**, the menu, the cart, cash checkout with change, the receipt, sales history and the local storage status.
 
 The menu and example receipts come from the bundled fixture (`assets/catalog.v1.json`, a copy of [`fixtures/catalog.v1.json`](../../fixtures/README.md)). Cash sales are stored in the tablet's SQLite database through Drift (`lib/services/local_store.dart`): one transaction commits the sale, its receipt number and its frozen lines, so a receipt survives a force-stop and a failed write leaves nothing behind. By default the app runs local-only: nothing is uploaded and nothing claims to be synced. An unfinished order is kept through rotation but not through a restart. There is no Clerk key or real payment yet.
 

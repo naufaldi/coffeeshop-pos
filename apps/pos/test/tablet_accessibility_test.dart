@@ -2,7 +2,6 @@ import 'package:coffeeshop_pos/app.dart';
 import 'package:coffeeshop_pos/services/fake_services.dart';
 import 'package:coffeeshop_pos/ui/menu_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rakit_ui/rakit_ui.dart';
 
@@ -79,7 +78,7 @@ void main() {
   }
 
   Future<void> expectTargets(WidgetTester tester) async {
-    await expectLater(tester, meetsGuideline(const _TapTargets()));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
   }
 
@@ -174,23 +173,5 @@ void main() {
       await tester.tap(next);
       await tester.pumpAndSettle();
     });
-  }
-}
-
-/// Android's 48 dp tap-target check.
-// TODO(rakit#441): Rakit's receipt makes the transaction ID a 23 dp
-// long-press target with no way to resize it; skip that one node.
-class _TapTargets extends MinimumTapTargetGuideline {
-  const _TapTargets()
-    : super(
-        size: const Size(48, 48),
-        link: 'https://support.google.com/accessibility/android/answer/7101858',
-      );
-
-  @override
-  bool shouldSkipNode(SemanticsNode node) {
-    final data = node.getSemanticsData();
-    return super.shouldSkipNode(node) ||
-        (data.label == 'ID transaksi' && data.flagsCollection.isReadOnly);
   }
 }
