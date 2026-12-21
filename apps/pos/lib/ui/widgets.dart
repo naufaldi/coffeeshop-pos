@@ -11,6 +11,10 @@ import 'theme.dart';
 
 String rupiah(int amount) => const MoneyFormat('id').format(Money.idr(amount));
 
+String saleStorageMessage(RegisterController register) => register.syncEnabled
+    ? 'Penjualan tersimpan di perangkat ini dan masuk antrean sinkronisasi.'
+    : 'Penjualan tersimpan hanya di perangkat ini, meski ada internet.';
+
 /// Minimum width for the register sidebar.
 const wideBreakpoint = 840.0;
 

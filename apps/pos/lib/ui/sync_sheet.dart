@@ -40,13 +40,11 @@ class SyncSheet extends StatelessWidget {
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const PaymentBanner(
+            PaymentBanner(
               tone: StatusTone.info,
               icon: Icons.phone_android,
               title: 'Mode lokal',
-              message:
-                  'Penjualan tersimpan di tablet ini saja. Sinkronisasi '
-                  'cloud belum aktif di versi demo ini.',
+              message: saleStorageMessage(register),
             ),
             SizedBox(height: theme.space(PaymentSpace.block)),
             PaymentPropertyList(
@@ -80,13 +78,13 @@ class SyncSheet extends StatelessWidget {
               title: 'Sinkronisasi berhenti',
               message:
                   'Server menolak kunjungan ini ($issue). Kasir tetap jalan; '
-                  'penjualan tetap di tablet ini sampai reset demo.',
+                  'penjualan tetap di perangkat ini sampai reset demo.',
             )
           else if (!register.online)
             const PaymentBanner(
               tone: StatusTone.warning,
               icon: Icons.cloud_off_outlined,
-              title: 'Mode lokal · sinkronisasi tertunda',
+              title: 'Offline · sinkronisasi tertunda',
               message: 'Penjualan baru tetap tersimpan di perangkat.',
             )
           else if (register.syncing)
@@ -108,7 +106,7 @@ class SyncSheet extends StatelessWidget {
                   : 'Semua penjualan tersinkron',
               message: refused > 0
                   ? 'Buka struknya di Riwayat untuk alasannya. Struk tetap '
-                        'sah di tablet ini.'
+                        'sah di perangkat ini.'
                   : null,
             ),
           SizedBox(height: theme.space(PaymentSpace.block)),
@@ -119,7 +117,7 @@ class SyncSheet extends StatelessWidget {
                 valueText: register.online ? 'Online' : 'Offline',
               ),
               PaymentPropertyListItem(
-                label: 'Tersimpan di perangkat',
+                label: 'Menunggu sinkronisasi',
                 valueText: '$pending',
               ),
               PaymentPropertyListItem(
