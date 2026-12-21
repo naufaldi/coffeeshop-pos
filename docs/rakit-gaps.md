@@ -1,6 +1,6 @@
 # Rakit UI gaps found while building the register
 
-Building the Coffeeshop register on Rakit UI shows where the kit fits a point-of-sale app and where it still falls short. The app pins `rakit_ui` to the Git tag [`v0.12.1`](https://github.com/naufaldi/flutter_ui_payment/releases/tag/v0.12.1). Older sections record what earlier releases lacked.
+Building the Coffeeshop register on Rakit UI shows where the kit fits a point-of-sale app and where it still falls short. The [pinned revision](../apps/pos/pubspec.yaml) includes the product count, stepper and confirmation updates after `v0.12.1`. Older sections record what earlier releases lacked.
 
 The rule: POS never patches, forks or copies Rakit code. Each Rakit problem gets a [`from-pos` issue](https://github.com/naufaldi/flutter_ui_payment/issues?q=label%3Afrom-pos) with a repro and screenshot (images in `docs/rakit-issues/`). When POS cannot run without a workaround, the workaround is marked `// TODO(rakit#<issue>)` and removed when the fixing release is pinned.
 

@@ -16,6 +16,50 @@ void main() {
     await fonts.load();
   });
 
+  testWidgets('a two-digit count leaves the toast flavor readable', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(840, 960);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(CoffeeshopApp(services: fakeServices()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('start-guest')));
+    await tester.pumpAndSettle();
+
+    final toast = find.byKey(const Key('add-roti-bakar-cokelat'));
+    await tester.scrollUntilVisible(
+      toast,
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(toast);
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 10; i++) {
+      await tester.tap(toast);
+      await tester.pumpAndSettle();
+    }
+    expect(
+      find.descendant(of: toast, matching: find.text('10')),
+      findsOneWidget,
+    );
+    final name = find.descendant(
+      of: toast,
+      matching: find.text('Roti Bakar Cokelat'),
+    );
+    expect(
+      tester.renderObject<RenderParagraph>(name).didExceedMaxLines,
+      isFalse,
+    );
+  });
+
   for (final (size, scale) in [
     (const Size(390, 844), 1.0),
     (const Size(411, 914), 1.0),

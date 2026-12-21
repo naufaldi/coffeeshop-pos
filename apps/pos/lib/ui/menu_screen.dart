@@ -147,8 +147,6 @@ class _Catalog extends StatelessWidget {
         ),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(gap, tileGap, gap, gap),
-          // Every row gets the height Rakit computes for the cell width, so
-          // two name lines fit at any text size.
           sliver: SliverLayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.crossAxisExtent;
@@ -167,6 +165,7 @@ class _Catalog extends StatelessWidget {
                   : preferred.clamp(1, capacity);
               final cell = (width - tileGap * (columns - 1)) / columns;
               final showArt = !row || cell >= minRowWidth + 40 + padding;
+              final nameLines = showArt ? 2 : 3;
               return SliverGrid(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
@@ -176,6 +175,7 @@ class _Catalog extends StatelessWidget {
                     layout: layout,
                     mediaAspectRatio: mediaAspectRatio,
                     media: showArt,
+                    nameMaxLines: nameLines,
                     add: true,
                   ),
                   crossAxisSpacing: tileGap,
@@ -186,6 +186,7 @@ class _Catalog extends StatelessWidget {
                     PaymentProductTile(
                       key: Key('add-${item.id}'),
                       name: item.name,
+                      nameMaxLines: nameLines,
                       price: Money.idr(item.priceIdr),
                       media: showArt ? ProductArt(item.category) : null,
                       quantity: register.quantityOf(item.id),
@@ -231,7 +232,7 @@ class CartPanel extends StatelessWidget {
       title: 'Kosongkan pesanan?',
       message:
           '${register.cartCount} item senilai ${rupiah(register.cartTotalIdr)} '
-          'akan dihapus dari pesanan ini.',
+          'akan dihapus.',
       confirmLabel: 'Hapus',
       cancelLabel: 'Batal',
       destructive: true,
@@ -245,10 +246,11 @@ class CartPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final register = RegisterScope.of(context);
     final theme = PaymentTheme.of(context);
-    final tablet = isTablet(context);
     final lines = register.cartLines;
+    final type = PaymentType.of(context);
     final pad = theme.space(PaymentSpace.group);
     final split = isSplit(context);
+    final large = PaymentType.isLarge(context);
     final title = Wrap(
       spacing: theme.space(PaymentSpace.related),
       runSpacing: theme.space(PaymentSpace.inline),
@@ -260,36 +262,29 @@ class CartPanel extends StatelessWidget {
             style: PosText.panelTitle(tablet: armsLength(context)),
           ),
         if (lines.isNotEmpty)
-          PaymentBadge(
-            tone: StatusTone.neutral,
-            label: '${register.cartCount} item',
-          ),
+          Text('${register.cartCount} item', style: type.tabular(type.caption)),
       ],
     );
     final clear = PaymentButton(
       label: 'Kosongkan',
-      variant: PaymentButtonVariant.quiet,
-      width: PaymentWidth.hug,
+      icon: Icons.delete_sweep_outlined,
+      variant: PaymentButtonVariant.secondary,
+      size: large ? PaymentSize.medium : PaymentSize.small,
+      width: split && large ? PaymentWidth.fill : PaymentWidth.hug,
       onPressed: register.saving
           ? null
           : () => unawaited(_confirmClear(context, register)),
     );
-    // At large text the clear action moves under the title, so "Pesanan"
-    // keeps the full width and never breaks mid-word.
     final header = Padding(
-      padding: EdgeInsets.fromLTRB(pad, pad, pad - 8, 0),
+      padding: EdgeInsets.fromLTRB(pad, pad, pad, 0),
       child: lines.isEmpty
           ? title
-          : split && PaymentType.isLarge(context)
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          : Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: theme.space(PaymentSpace.related),
+              runSpacing: theme.space(PaymentSpace.related),
               children: [title, clear],
-            )
-          : Row(
-              children: [
-                Expanded(child: title),
-                clear,
-              ],
             ),
     );
     if (lines.isEmpty) {
@@ -365,7 +360,10 @@ class CartPanel extends StatelessWidget {
           action: PaymentButton(
             key: const Key('pay-cash'),
             label: 'Bayar tunai',
-            size: tablet ? PaymentSize.large : PaymentSize.medium,
+            size: PaymentSize.large,
+            icon: large || MediaQuery.textScalerOf(context).scale(16) <= 16
+                ? Icons.payments_outlined
+                : null,
             onPressed: () =>
                 Navigator.of(context).push(CheckoutRoute(register)),
           ),
