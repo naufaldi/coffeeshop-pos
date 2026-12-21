@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:rakit_ui/rakit_ui.dart';
 
@@ -219,6 +221,26 @@ class CartScreen extends StatelessWidget {
 class CartPanel extends StatelessWidget {
   const CartPanel({super.key});
 
+  Future<void> _confirmClear(
+    BuildContext context,
+    RegisterController register,
+  ) async {
+    if (ModalRoute.isCurrentOf(context) != true) return;
+    final confirmed = await showPaymentConfirmDialog(
+      context,
+      title: 'Kosongkan pesanan?',
+      message:
+          '${register.cartCount} item senilai ${rupiah(register.cartTotalIdr)} '
+          'akan dihapus dari pesanan ini.',
+      confirmLabel: 'Hapus',
+      cancelLabel: 'Batal',
+      destructive: true,
+    );
+    if (confirmed && context.mounted && !register.saving) {
+      register.clearCart();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final register = RegisterScope.of(context);
@@ -232,7 +254,11 @@ class CartPanel extends StatelessWidget {
       runSpacing: theme.space(PaymentSpace.inline),
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Text('Pesanan', style: PosText.panelTitle(tablet: armsLength(context))),
+        if (split)
+          Text(
+            'Pesanan',
+            style: PosText.panelTitle(tablet: armsLength(context)),
+          ),
         if (lines.isNotEmpty)
           PaymentBadge(
             tone: StatusTone.neutral,
@@ -244,7 +270,9 @@ class CartPanel extends StatelessWidget {
       label: 'Kosongkan',
       variant: PaymentButtonVariant.quiet,
       width: PaymentWidth.hug,
-      onPressed: register.clearCart,
+      onPressed: register.saving
+          ? null
+          : () => unawaited(_confirmClear(context, register)),
     );
     // At large text the clear action moves under the title, so "Pesanan"
     // keeps the full width and never breaks mid-word.
@@ -252,7 +280,7 @@ class CartPanel extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(pad, pad, pad - 8, 0),
       child: lines.isEmpty
           ? title
-          : PaymentType.isLarge(context)
+          : split && PaymentType.isLarge(context)
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [title, clear],
@@ -295,7 +323,7 @@ class CartPanel extends StatelessWidget {
           child: ListView(
             padding: EdgeInsets.only(bottom: pad),
             children: [
-              if (split) header,
+              header,
               SizedBox(height: theme.space(PaymentSpace.block)),
               for (final line in lines)
                 PaymentEnterOnce(
