@@ -26,8 +26,15 @@ Future<RegisterServices> _launch(WidgetTester tester, Size size) async {
   return services;
 }
 
-Future<void> _ringUpP2Order(WidgetTester tester) async {
-  for (final id in ['es-kopi-susu', 'es-kopi-susu', 'roti-bakar-cokelat']) {
+Future<void> _ringUpP2Order(
+  WidgetTester tester, {
+  List<String> products = const [
+    'es-kopi-susu',
+    'es-kopi-susu',
+    'roti-bakar-cokelat',
+  ],
+}) async {
+  for (final id in products) {
     final tile = find.byKey(Key('add-$id'));
     await tester.scrollUntilVisible(
       tile,
@@ -47,6 +54,80 @@ Future<void> _ringUpP2Order(WidgetTester tester) async {
 }
 
 void main() {
+  for (final phone in [true, false]) {
+    testWidgets('clear unpaid order on ${phone ? 'phone' : 'tablet'}', (
+      tester,
+    ) async {
+      final services = await _launch(
+        tester,
+        phone ? const Size(390, 844) : const Size(1280, 800),
+      );
+      final store = services.store as DriftSaleStore;
+      addTearDown(store.db.close);
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> sell(String product) async {
+        await _ringUpP2Order(tester, products: [product]);
+        for (final key in [
+          if (phone) 'open-cart',
+          'pay-cash',
+          'cash-exact',
+          'save-sale',
+        ]) {
+          await tap(find.byKey(Key(key)));
+        }
+      }
+
+      await sell('es-kopi-susu');
+      final prior = (await store.loadAll()).single;
+      final queued = (await store.nextUploads(2)).single;
+      await tap(find.byKey(const Key('new-sale')));
+      await _ringUpP2Order(tester);
+      if (phone) await tap(find.byKey(const Key('open-cart')));
+
+      final clear = find.text('Kosongkan');
+      for (final back in [true, false]) {
+        expect(clear, findsOneWidget);
+        await tap(clear);
+        expect(find.text('Kosongkan pesanan?'), findsOneWidget);
+        if (back) {
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        } else {
+          await tap(find.text('Batal'));
+        }
+        expect(find.text('2 × Rp18.000'), findsOneWidget);
+        expect(find.text('1 × Rp12.000'), findsOneWidget);
+        expect(find.text('Rp48.000'), findsWidgets);
+      }
+
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      await tap(clear);
+      await tap(find.text('Hapus'));
+      expect(find.text('Belum ada pesanan'), findsOneWidget);
+      expect(clear, findsNothing);
+      expect(find.byKey(const Key('pay-cash')), findsNothing);
+      final saved = (await store.loadAll()).single;
+      expect(saved.id, prior.id);
+      expect(saved.totalIdr, 18000);
+      expect(await store.nextUploads(2), [queued]);
+      if (phone) {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+      await sell('roti-bakar-cokelat');
+      expect(find.text('Struk CS-0002'), findsOneWidget);
+      expect((await store.loadAll()).first.totalIdr, 12000);
+    });
+  }
+
   for (final (stopped, waiting) in [(false, 0), (false, 1), (true, 1)]) {
     testWidgets(
       'offline history separates refusals from $waiting ${stopped ? 'stopped' : 'waiting'} uploads',
