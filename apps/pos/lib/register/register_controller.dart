@@ -27,8 +27,7 @@ class RegisterController extends ChangeNotifier {
   bool guestStarted = false;
   bool syncing = false;
 
-  /// A cash save is in flight; a second tap waits for it instead of saving
-  /// again.
+  /// Checkout is waiting for the local result; repeated saves are ignored.
   bool saving = false;
   RegisterSection section = RegisterSection.menu;
   MenuCategory? category;
@@ -146,6 +145,7 @@ class RegisterController extends ChangeNotifier {
     final total = cartTotalIdr;
     if (saving || lines.isEmpty || cashIdr < total) return null;
     saving = true;
+    saveError = null;
     notifyListeners();
     final Sale sale;
     try {
@@ -163,10 +163,6 @@ class RegisterController extends ChangeNotifier {
       notifyListeners();
       return null;
     }
-    saving = false;
-    saveError = null;
-    _cart.clear();
-    _pendingSaleId = null;
     // The sale is committed; history catches up on the next read if this
     // one fails.
     try {
@@ -174,6 +170,9 @@ class RegisterController extends ChangeNotifier {
     } catch (_) {
       sales = [sale, ...sales];
     }
+    _cart.clear();
+    _pendingSaleId = null;
+    saving = false;
     notifyListeners();
     unawaited(syncNow());
     return sale;

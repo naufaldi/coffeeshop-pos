@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:coffeeshop_pos/app.dart';
@@ -22,9 +23,12 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
   });
 
-  /// Opens the app on [dbFile] on a landscape tablet and starts as guest.
-  Future<RegisterServices> launch(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1280, 800);
+  /// Opens the app on [dbFile] and starts as guest.
+  Future<RegisterServices> launch(
+    WidgetTester tester, {
+    Size size = const Size(1280, 800),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final db = LocalDatabase(NativeDatabase(dbFile));
@@ -75,6 +79,85 @@ void main() {
   Future<void> openHistory(WidgetTester tester) async {
     await tester.tap(find.text('Riwayat').last);
     await tester.pumpAndSettle();
+  }
+
+  for (final phone in [false, true]) {
+    testWidgets(
+      'pending cash save: ${phone ? 'phone system Back and retry' : 'tablet Back and another coffee'}',
+      (tester) async {
+        final services = await launch(
+          tester,
+          size: phone ? const Size(390, 844) : const Size(1280, 800),
+        );
+        final store = services.store as DriftSaleStore;
+        await addItems(tester, ['es-kopi-susu']);
+        Future<void> tap(String key) async {
+          await tester.tap(find.byKey(Key(key)));
+          await tester.pumpAndSettle();
+        }
+
+        if (phone) await tap('open-cart');
+        await tap('pay-cash');
+        await tap('cash-exact');
+
+        final release = Completer<void>();
+        final lock = store.db.transaction(() => release.future);
+        store.failNextWrite = phone;
+        final save = find.byKey(const Key('save-sale'));
+        await tester.tap(save);
+        await tester.tap(save);
+        if (phone) {
+          await tester.binding.handlePopRoute();
+        } else {
+          await tester.pump();
+          await tester.tap(find.byType(BackButton));
+        }
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        final coffee = find.byKey(const Key('add-es-kopi-susu'));
+        if (coffee.hitTestable().evaluate().isNotEmpty) {
+          await tester.tap(coffee);
+          await tester.pump();
+        }
+        final checkoutVisible = save.evaluate().isNotEmpty;
+        if (checkoutVisible) {
+          await tester.tap(find.byKey(const Key('cash-50000')));
+          await tester.pump();
+        }
+        release.complete();
+        await lock;
+        await tester.pumpAndSettle();
+
+        expect(
+          checkoutVisible,
+          isTrue,
+          reason: 'Back must not expose the cart',
+        );
+        if (phone) {
+          expect(find.text('Gagal menyimpan'), findsOneWidget);
+          expect(await store.loadAll(), isEmpty);
+          expect(
+            tester.widget<AmountText>(find.byKey(const Key('change'))).money,
+            const Money.idr(0),
+          );
+          await tap('cash-50000');
+          await tap('save-sale');
+        }
+        expect(find.text('Struk CS-0001'), findsOneWidget);
+        expect(find.text('1× Es Kopi Susu'), findsOneWidget);
+        final sale = (await store.loadAll()).single;
+        expect(sale.lines.single.itemId, 'es-kopi-susu');
+        expect(sale.lines.single.quantity, 1);
+        expect(sale.totalIdr, 18000);
+        expect(sale.cashTenderedIdr, phone ? 50000 : 18000);
+        await tap('new-sale');
+        await tap('add-es-kopi-susu');
+        expect(
+          find.byKey(Key(phone ? 'open-cart' : 'pay-cash')),
+          findsOneWidget,
+        );
+      },
+    );
   }
 
   testWidgets('a cash receipt survives a restart; the open order does not', (
