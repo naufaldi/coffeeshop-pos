@@ -247,6 +247,79 @@ void main() {
     );
   }
 
+  testWidgets('a failed save follows the unchanged order, not a correction', (
+    tester,
+  ) async {
+    final services = await launch(tester);
+    final store = services.store as DriftSaleStore;
+    final error = find.text('Gagal menyimpan');
+    await addItems(tester, ['es-kopi-susu', 'es-kopi-susu']);
+    store.failNextWrite = true;
+    await payCash(tester, 'cash-exact');
+    expect(error, findsOneWidget);
+
+    Future<void> tap(Finder target) async {
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    final back = find.byType(BackButton);
+    final checkout = find.byKey(const Key('pay-cash'));
+    await tap(back);
+    await tap(checkout);
+    expect(find.text('2× Es Kopi Susu'), findsOneWidget);
+    expect(error, findsOneWidget);
+
+    await tap(back);
+    await tap(find.byTooltip('Kurangi Es Kopi Susu'));
+    await tap(checkout);
+    expect(find.text('1× Es Kopi Susu'), findsOneWidget);
+    expect(error, findsNothing);
+
+    store.failNextWrite = true;
+    await tap(find.byKey(const Key('cash-exact')));
+    final save = find.byKey(const Key('save-sale'));
+    await tap(save);
+    expect(error, findsOneWidget);
+    expect(await store.loadAll(), isEmpty);
+    await tap(save);
+    expect(find.text('Struk CS-0001'), findsOneWidget);
+    final sale = (await store.loadAll()).single;
+    expect(sale.lines.single.quantity, 1);
+    expect(sale.totalIdr, 18000);
+  });
+
+  test('adding, removing a line and clearing retire failed attempts', () async {
+    final db = LocalDatabase(NativeDatabase(dbFile));
+    addTearDown(db.close);
+    final services = localServices(db);
+    final register = RegisterController(services);
+    addTearDown(register.dispose);
+    await register.load();
+    register.add('es-kopi-susu');
+
+    Future<void> failSave() async {
+      (services.store as DriftSaleStore).failNextWrite = true;
+      expect(await register.checkoutCash(50000), isNull);
+      expect(register.saveError, isNotNull);
+    }
+
+    await failSave();
+    register.add('es-kopi-susu');
+    expect(register.quantityOf('es-kopi-susu'), 2);
+    expect(register.saveError, isNull);
+    register.add('roti-bakar-cokelat');
+    expect(register.saveError, isNull);
+    await failSave();
+    register.decrement('roti-bakar-cokelat');
+    expect(register.cartLines.single.itemId, 'es-kopi-susu');
+    expect(register.saveError, isNull);
+    await failSave();
+    register.clearCart();
+    expect(register.cartLines, isEmpty);
+    expect(register.saveError, isNull);
+  });
+
   testWidgets('a cash receipt survives a restart; the open order does not', (
     tester,
   ) async {

@@ -129,25 +129,28 @@ class RegisterController extends ChangeNotifier {
   void add(String itemId) {
     if (quantityOf(itemId) >= maxLineQuantity) return;
     _cart[itemId] = quantityOf(itemId) + 1;
-    _pendingSaleId = null;
-    saveError = null;
-    notifyListeners();
+    _cartChanged();
   }
 
   void decrement(String itemId) {
     final next = quantityOf(itemId) - 1;
-    _pendingSaleId = null;
-    if (next <= 0) {
+    if (next < 0) return;
+    if (next == 0) {
       _cart.remove(itemId);
     } else {
       _cart[itemId] = next;
     }
-    notifyListeners();
+    _cartChanged();
   }
 
   void clearCart() {
     _cart.clear();
+    _cartChanged();
+  }
+
+  void _cartChanged() {
     _pendingSaleId = null;
+    saveError = null;
     notifyListeners();
   }
 
