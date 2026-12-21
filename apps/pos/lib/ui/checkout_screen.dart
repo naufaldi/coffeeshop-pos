@@ -7,6 +7,16 @@ import 'receipt_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+class CheckoutRoute extends MaterialPageRoute<void> {
+  CheckoutRoute(this.register) : super(builder: (_) => const CheckoutScreen());
+
+  final RegisterController register;
+
+  @override
+  RoutePopDisposition get popDisposition =>
+      register.saving ? RoutePopDisposition.doNotPop : super.popDisposition;
+}
+
 /// Cash tender: amount received, change, then a local save.
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
@@ -46,6 +56,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   });
 
   Future<void> save(RegisterController register) async {
+    if (ModalRoute.isCurrentOf(context) != true) return;
     final sale = await register.checkoutCash(cash!);
     if (!mounted) return;
     if (sale == null) {
@@ -98,33 +109,41 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       ),
     );
     final tender = PaymentSection(
-      title: 'Uang diterima',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PaymentAmountChoice(
-            key: const Key('cash-amounts'),
-            options: options,
-            selected: picked,
-            cellKey: (option) => Key(
-              'cash-${option.label == null ? option.amount.minorUnits : 'exact'}',
-            ),
-            onSelected: (option) => pick(option.amount.minorUnits),
-          ),
-          SizedBox(height: theme.space(PaymentSpace.group)),
-          PaymentCurrencyField(
-            key: ValueKey('cash-field-$fieldGeneration'),
-            label: 'Nominal lain',
-            currency: 'IDR',
-            maximum: const Money.idr(maxAmountIdr),
-            initialText: fieldGeneration == 0 || cash == null
-                ? null
-                : const MoneyFormat(
-                    'id',
-                  ).format(Money.idr(cash!), withSymbol: false),
-            errorText: short ? 'Uang kurang ${rupiah(total - cash!)}' : null,
-            showErrors: short || overLimit,
-            onChanged: (result) => setState(() => tendered = result),
+          PaymentFormFieldGroup(
+            legend: 'Uang diterima',
+            disabled: register.saving,
+            children: [
+              PaymentAmountChoice(
+                key: const Key('cash-amounts'),
+                options: options,
+                selected: picked,
+                cellKey: (option) => Key(
+                  'cash-${option.label == null ? option.amount.minorUnits : 'exact'}',
+                ),
+                onSelected: register.saving
+                    ? null
+                    : (option) => pick(option.amount.minorUnits),
+              ),
+              PaymentCurrencyField(
+                key: ValueKey('cash-field-$fieldGeneration'),
+                label: 'Nominal lain',
+                currency: 'IDR',
+                maximum: const Money.idr(maxAmountIdr),
+                initialText: fieldGeneration == 0 || cash == null
+                    ? null
+                    : const MoneyFormat(
+                        'id',
+                      ).format(Money.idr(cash!), withSymbol: false),
+                errorText: short
+                    ? 'Uang kurang ${rupiah(total - cash!)}'
+                    : null,
+                showErrors: short || overLimit,
+                onChanged: (result) => setState(() => tendered = result),
+              ),
+            ],
           ),
           SizedBox(key: _belowField, height: theme.space(PaymentSpace.group)),
           // The change appears once the cash covers the bill.
@@ -174,7 +193,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       tablet ? PaymentSpace.section : PaymentSpace.group,
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('Bayar tunai')),
+      appBar: AppBar(
+        leading: register.saving
+            ? ExcludeSemantics(child: BackButton(color: theme.disabled))
+            : null,
+        title: Text(register.saving ? 'Menyimpan…' : 'Bayar tunai'),
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -226,6 +250,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               action: PaymentButton(
                 key: const Key('save-sale'),
                 label: 'Simpan penjualan',
+                busy: register.saving,
+                busyLabel: 'Menyimpan penjualan',
                 size: tablet ? PaymentSize.large : PaymentSize.medium,
                 onPressed:
                     cash == null || short || total == 0 || register.saving

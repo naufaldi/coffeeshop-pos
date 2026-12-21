@@ -309,9 +309,8 @@ class CartPanel extends StatelessWidget {
             key: const Key('pay-cash'),
             label: 'Bayar tunai',
             size: tablet ? PaymentSize.large : PaymentSize.medium,
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const CheckoutScreen()),
-            ),
+            onPressed: () =>
+                Navigator.of(context).push(CheckoutRoute(register)),
           ),
         ),
       ],
