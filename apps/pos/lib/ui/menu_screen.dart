@@ -21,10 +21,13 @@ class MenuScreen extends StatelessWidget {
         // A phone, also on its side, keeps the order as its own step.
         if (isSplit(context)) {
           final gap = theme.space(PaymentSpace.group);
+          final compact =
+              PaymentType.isLarge(context) && constraints.maxWidth < 680;
+          final cartWidth = constraints.maxWidth < 900 ? 340.0 : 380.0;
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Expanded(child: _Catalog()),
+              Expanded(child: _Catalog(compact: compact)),
               Padding(
                 padding: EdgeInsetsDirectional.fromSTEB(0, gap, gap, gap),
                 child: DecoratedBox(
@@ -32,7 +35,7 @@ class MenuScreen extends StatelessWidget {
                   child: ClipRRect(
                     borderRadius: theme.borderRadius,
                     child: SizedBox(
-                      width: constraints.maxWidth < 900 ? 340 : 380,
+                      width: compact ? 280 : cartWidth,
                       child: const CartPanel(),
                     ),
                   ),
@@ -63,7 +66,9 @@ class MenuScreen extends StatelessWidget {
 }
 
 class _Catalog extends StatelessWidget {
-  const _Catalog();
+  const _Catalog({this.compact = false});
+
+  final bool compact;
 
   static const _filters = [null, ...MenuCategory.values];
 
@@ -72,22 +77,33 @@ class _Catalog extends StatelessWidget {
     final register = RegisterScope.of(context);
     final theme = PaymentTheme.of(context);
     final tablet = isTablet(context);
-    final gap = theme.space(tablet ? PaymentSpace.section : PaymentSpace.group);
+    final gap = theme.space(
+      compact
+          ? PaymentSpace.related
+          : tablet
+          ? PaymentSpace.section
+          : PaymentSpace.group,
+    );
     final tileGap = theme.space(
       tablet ? PaymentSpace.group : PaymentSpace.block,
     );
     // A short row when height is short or text is large: a tall tile would
     // show barely one item per screen.
-    final row = isShort(context) || PaymentType.isLarge(context);
-    final layout = row
-        ? PaymentProductTileLayout.row
-        : PaymentProductTileLayout.stacked;
-    // A large picture above the name on a grid tile.
-    final mediaAspectRatio = row ? null : 4 / 3;
-    final k = MediaQuery.textScalerOf(context).scale(16) / 16;
-    // Grid tiles grow up to this width; row tiles need at least this much
-    // so a name beside the count and the "+" never breaks mid-word.
-    final tileWidth = row ? 240 * k : (tablet ? 220 : 180) * k;
+    final preferRows = isShort(context) || PaymentType.isLarge(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final k = scaler.scale(16) / 16;
+    final labelSize = scaler.scale(PaymentType.of(context).label.fontSize!);
+    final fiveDigitPriceWidth = 5 * labelSize;
+    final padding = theme.space(PaymentSpace.block);
+    final related = theme.space(PaymentSpace.related);
+    final minTileWidth =
+        2 +
+        2 * padding +
+        fiveDigitPriceWidth +
+        related +
+        kMinInteractiveDimension;
+    final quantityWidth = 2 * labelSize;
+    final minRowWidth = minTileWidth + related + quantityWidth;
     int count(MenuCategory? c) => c == null
         ? register.catalog.length
         : register.catalog.where((i) => i.category == c).length;
@@ -134,9 +150,21 @@ class _Catalog extends StatelessWidget {
           sliver: SliverLayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.crossAxisExtent;
-              final fit = (width + tileGap) / (tileWidth + tileGap);
-              final columns = (row ? fit.floor() : fit.ceil()).clamp(1, 12);
+              int fit(double minimum) =>
+                  ((width + tileGap) / (minimum + tileGap)).floor();
+              final capacity = fit(minTileWidth).clamp(1, 12);
+              final row = preferRows || (capacity < 2 && width >= minRowWidth);
+              final layout = row
+                  ? PaymentProductTileLayout.row
+                  : PaymentProductTileLayout.stacked;
+              final mediaAspectRatio = row ? null : 4 / 3;
+              final target = (tablet ? 220 : 180) * k;
+              final preferred = ((width + tileGap) / (target + tileGap)).ceil();
+              final columns = row
+                  ? fit(240 * k).clamp(1, 12)
+                  : preferred.clamp(1, capacity);
               final cell = (width - tileGap * (columns - 1)) / columns;
+              final showArt = !row || cell >= minRowWidth + 40 + padding;
               return SliverGrid(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
@@ -145,6 +173,7 @@ class _Catalog extends StatelessWidget {
                     width: cell,
                     layout: layout,
                     mediaAspectRatio: mediaAspectRatio,
+                    media: showArt,
                     add: true,
                   ),
                   crossAxisSpacing: tileGap,
@@ -156,7 +185,7 @@ class _Catalog extends StatelessWidget {
                       key: Key('add-${item.id}'),
                       name: item.name,
                       price: Money.idr(item.priceIdr),
-                      media: ProductArt(item.category),
+                      media: showArt ? ProductArt(item.category) : null,
                       quantity: register.quantityOf(item.id),
                       layout: layout,
                       mediaAspectRatio: mediaAspectRatio,
