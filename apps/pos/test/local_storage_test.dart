@@ -4,12 +4,25 @@ import 'dart:io';
 import 'package:coffeeshop_pos/app.dart';
 import 'package:coffeeshop_pos/register/register_controller.dart';
 import 'package:coffeeshop_pos/services/fake_services.dart';
+import 'package:coffeeshop_pos/services/fixture.dart';
 import 'package:coffeeshop_pos/services/local_store.dart';
 import 'package:coffeeshop_pos/services/services.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rakit_ui/rakit_ui.dart';
+
+class _DelayedCatalog extends BundledCatalog {
+  final retry = Completer<void>();
+  int attempts = 0;
+
+  @override
+  Future<CatalogFixture> load() async {
+    if (++attempts == 1) throw const FormatException('Invalid catalog');
+    await retry.future;
+    return super.load();
+  }
+}
 
 /// Milestone one on the shipped wiring: Drift on a real SQLite file,
 /// local-only. "Restart" closes the database and opens a fresh app on the
@@ -80,6 +93,80 @@ void main() {
     await tester.tap(find.text('Riwayat').last);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('a failed catalog can be retried once while offline', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final db = LocalDatabase(NativeDatabase(dbFile));
+    addTearDown(db.close);
+    final catalog = _DelayedCatalog();
+    final services = RegisterServices(
+      catalog: catalog,
+      store: DriftSaleStore(db),
+      sync: null,
+      connectivity: FakeConnectivity(),
+      newSaleId: randomSaleId,
+      clock: DateTime.now,
+    );
+    await tester.pumpWidget(CoffeeshopApp(services: services));
+    await tester.pump();
+    expect(find.text('Kasir belum bisa dibuka'), findsOneWidget);
+    expect(find.text('Coba Coffeeshop'), findsNothing);
+    final retry = find.text('Coba lagi');
+    await tester.tap(retry);
+    await tester.tap(retry);
+    await tester.pump();
+    expect(find.byType(PaymentSpinner), findsOneWidget);
+    expect(retry, findsNothing);
+    catalog.retry.complete();
+    await tester.pumpAndSettle();
+    expect(catalog.attempts, 2);
+    expect(find.text('Coba Coffeeshop'), findsOneWidget);
+  });
+
+  testWidgets(
+    'unreadable history blocks launch until the original receipt opens',
+    (tester) async {
+      final services = await launch(tester);
+      await addItems(tester, ['es-kopi-susu']);
+      await payCash(tester, 'cash-exact');
+      await restart(tester, services);
+
+      final db = LocalDatabase(NativeDatabase(dbFile));
+      addTearDown(db.close);
+      await db.customStatement(
+        'CREATE TEMP VIEW sales AS SELECT * FROM unavailable',
+      );
+      await tester.pumpWidget(CoffeeshopApp(services: localServices(db)));
+      Future<void> expectBlocked() async {
+        await tester.pumpAndSettle();
+        expect(find.text('Kasir belum bisa dibuka'), findsOneWidget);
+        expect(find.text('Coba Coffeeshop'), findsNothing);
+      }
+
+      await expectBlocked();
+      await tester.tap(find.text('Coba lagi'));
+      await expectBlocked();
+      await db.customStatement('DROP VIEW temp.sales');
+      await tester.tap(find.text('Coba lagi'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Coba Coffeeshop'));
+      await tester.pumpAndSettle();
+      await openHistory(tester);
+      final receipt = find.byKey(const Key('sale-CS-0001'));
+      expect(receipt, findsOneWidget);
+      await tester.tap(receipt);
+      await tester.pumpAndSettle();
+      expect(find.text('Struk CS-0001'), findsOneWidget);
+      expect(find.text('1× Es Kopi Susu'), findsOneWidget);
+      expect(find.text('Rp18.000'), findsWidgets);
+    },
+  );
 
   for (final phone in [false, true]) {
     testWidgets(

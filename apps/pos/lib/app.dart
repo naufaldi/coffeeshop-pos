@@ -55,7 +55,41 @@ class _Home extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final register = RegisterScope.of(context);
-    if (!register.loaded) {
+    if (register.startup == RegisterStartup.failed) {
+      final theme = PaymentTheme.of(context);
+      return Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.all(theme.space(PaymentSpace.group)),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const PaymentBanner(
+                      tone: StatusTone.danger,
+                      announce: true,
+                      title: 'Kasir belum bisa dibuka',
+                      message:
+                          'Menu atau riwayat penjualan belum bisa dimuat. '
+                          'Coba lagi tanpa menghapus data.',
+                    ),
+                    SizedBox(height: theme.space(PaymentSpace.group)),
+                    PaymentButton(
+                      label: 'Coba lagi',
+                      size: PaymentSize.large,
+                      onPressed: register.load,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (register.startup != RegisterStartup.ready) {
       return const Scaffold(body: Center(child: PaymentSpinner()));
     }
     return register.guestStarted ? const RegisterShell() : const LaunchScreen();
