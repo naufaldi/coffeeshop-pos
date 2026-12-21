@@ -269,7 +269,6 @@ class CartPanel extends StatelessWidget {
       label: 'Kosongkan',
       icon: Icons.delete_sweep_outlined,
       variant: PaymentButtonVariant.secondary,
-      size: large ? PaymentSize.medium : PaymentSize.small,
       width: split && large ? PaymentWidth.fill : PaymentWidth.hug,
       onPressed: register.saving
           ? null
