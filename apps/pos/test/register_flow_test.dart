@@ -6,6 +6,7 @@ import 'package:coffeeshop_pos/services/local_store.dart';
 import 'package:coffeeshop_pos/services/services.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rakit_ui/rakit_ui.dart';
 
@@ -91,16 +92,21 @@ void main() {
       if (phone) await tap(find.byKey(const Key('open-cart')));
 
       final clear = find.text('Kosongkan');
-      for (final back in [true, false]) {
+      for (final dismiss in ['back', 'cancel', 'enter']) {
         expect(clear, findsOneWidget);
         await tap(clear);
         expect(find.text('Kosongkan pesanan?'), findsOneWidget);
-        if (back) {
+        expect(find.textContaining('3 item senilai Rp48.000'), findsOneWidget);
+        if (dismiss == 'back') {
           await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        } else if (dismiss == 'enter') {
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           await tester.pumpAndSettle();
         } else {
           await tap(find.text('Batal'));
         }
+        expect(find.text('Kosongkan pesanan?'), findsNothing);
         expect(find.text('2 × Rp18.000'), findsOneWidget);
         expect(find.text('1 × Rp12.000'), findsOneWidget);
         expect(find.text('Rp48.000'), findsWidgets);

@@ -122,54 +122,60 @@ class OrderLine extends StatelessWidget {
     final gap = theme.space(PaymentSpace.block);
     final large = PaymentType.isLarge(context);
     return Container(
-      padding: EdgeInsets.all(theme.space(PaymentSpace.related)),
+      padding: EdgeInsets.all(gap),
       decoration: BoxDecoration(
         color: theme.surface,
         borderRadius: theme.controlBorderRadius,
         border: Border.all(color: theme.outline),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!large) ...[
-            ProductArt(category, size: isTablet(context) ? 64 : 56),
-            SizedBox(width: gap),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(height: theme.space(PaymentSpace.inline)),
-                Text(
-                  line.name,
-                  style: type.label.copyWith(fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  '${line.quantity} × ${rupiah(line.unitPriceIdr)}',
-                  style: type.tabular(type.caption),
-                ),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: theme.space(PaymentSpace.related),
+          Row(
+            children: [
+              if (!large) ...[
+                ProductArt(category, size: isTablet(context) ? 64 : 56),
+                SizedBox(width: gap),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    AmountText(
-                      Money.idr(line.totalIdr),
-                      variant: AmountTextVariant.total,
+                    Text(
+                      line.name,
+                      style: type.label.copyWith(fontWeight: FontWeight.w600),
                     ),
-                    PaymentQuantityStepper(
-                      value: line.quantity,
-                      max: maxLineQuantity,
-                      itemLabel: line.name,
-                      onChanged: (next) => next > line.quantity
-                          ? register.add(line.itemId)
-                          : register.decrement(line.itemId),
-                      onRemove: () => register.decrement(line.itemId),
+                    SizedBox(height: theme.space(PaymentSpace.inline)),
+                    Text(
+                      '${line.quantity} × ${rupiah(line.unitPriceIdr)}',
+                      style: type.tabular(type.caption),
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
+          ),
+          SizedBox(height: theme.space(PaymentSpace.related)),
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.start,
+            spacing: gap,
+            overflowSpacing: theme.space(PaymentSpace.related),
+            children: [
+              AmountText(
+                Money.idr(line.totalIdr),
+                variant: AmountTextVariant.total,
+              ),
+              PaymentQuantityStepper(
+                value: line.quantity,
+                max: maxLineQuantity,
+                itemLabel: line.name,
+                onChanged: (next) => next > line.quantity
+                    ? register.add(line.itemId)
+                    : register.decrement(line.itemId),
+                onRemove: () => register.decrement(line.itemId),
+              ),
+            ],
           ),
         ],
       ),
