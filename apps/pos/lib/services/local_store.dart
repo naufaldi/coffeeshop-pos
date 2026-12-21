@@ -183,6 +183,17 @@ class DriftSaleStore implements SaleStore {
     required int cashTenderedIdr,
   }) => db.transaction(() async {
     if (await _find(id) case final committed?) return committed;
+    final snapshot = List<SaleLine>.unmodifiable(lines);
+    if (snapshot.isEmpty || snapshot.length > maxSaleLines) {
+      throw ArgumentError.value(snapshot.length, 'line count');
+    }
+    var total = 0;
+    for (final line in snapshot) {
+      RangeError.checkValueInInterval(line.quantity, 1, maxLineQuantity);
+      RangeError.checkValueInInterval(line.unitPriceIdr, 0, maxAmountIdr);
+      total += line.totalIdr;
+    }
+    RangeError.checkValueInInterval(cashTenderedIdr, total, maxAmountIdr);
     final maxSeq = db.sales.receiptSeq.max();
     final last = await (db.selectOnly(
       db.sales,
@@ -198,7 +209,7 @@ class DriftSaleStore implements SaleStore {
       id: id,
       receiptNumber: 'CS-${seq.toString().padLeft(4, '0')}',
       createdAt: at.toLocal(),
-      lines: lines,
+      lines: snapshot,
       cashTenderedIdr: cashTenderedIdr,
     );
     await db
@@ -216,7 +227,7 @@ class DriftSaleStore implements SaleStore {
     _maybeFail();
     await db.batch((batch) {
       batch.insertAll(db.saleLines, [
-        for (final (i, line) in lines.indexed)
+        for (final (i, line) in sale.lines.indexed)
           SaleLinesCompanion.insert(
             saleId: id,
             position: i,

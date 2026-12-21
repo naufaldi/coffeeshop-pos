@@ -140,6 +140,7 @@ class OrderLine extends StatelessWidget {
                     ),
                     PaymentQuantityStepper(
                       value: line.quantity,
+                      max: maxLineQuantity,
                       itemLabel: line.name,
                       onChanged: (next) => next > line.quantity
                           ? register.add(line.itemId)

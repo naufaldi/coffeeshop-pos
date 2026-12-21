@@ -2,6 +2,11 @@
 /// doubles, so totals and change stay exact.
 library;
 
+/// Inclusive cash-sale limits in services/api/src/core/contract.ts.
+const maxLineQuantity = 99;
+const maxSaleLines = 20;
+const maxAmountIdr = 100000000;
+
 enum MenuCategory {
   coffee('coffee', 'Kopi'),
   nonCoffee('non-coffee', 'Non-kopi'),

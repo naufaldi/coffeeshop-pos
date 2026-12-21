@@ -76,7 +76,17 @@ class CloudSync {
   Future<SyncRunResult> run() async {
     final visit = await _visit();
     final generation = visit.generation;
-    if (visit.issue != null) return SyncRunResult.stopped;
+    if (visit.issue != null) {
+      if (visit.sandboxId == null || !_payloadErrors.contains(visit.issue)) {
+        return SyncRunResult.stopped;
+      }
+      if (!await store.updateVisit(
+        generation,
+        const VisitsCompanion(issue: Value(null)),
+      )) {
+        return SyncRunResult.superseded;
+      }
+    }
     final capability = await vault.read(visit.visitId);
     if (capability == null) {
       return await _stop(generation, 'capability_missing');
@@ -107,18 +117,32 @@ class CloudSync {
           return SyncRunResult.superseded;
         }
       }
+      var singlesLeft = 0;
       while (true) {
         if ((await store.activeVisit())?.generation != generation) {
           return SyncRunResult.superseded;
         }
-        final batch = await store.nextUploads(batchSize);
+        final batch = await store.nextUploads(singlesLeft > 0 ? 1 : batchSize);
         if (batch.isEmpty) return SyncRunResult.done;
-        final results = await gateway.upload(
-          capability: capability,
-          sandboxId: sandboxId,
-          visitId: visit.visitId,
-          payloads: [for (final u in batch) u.payload],
-        );
+        List<UploadResult> results;
+        try {
+          results = await gateway.upload(
+            capability: capability,
+            sandboxId: sandboxId,
+            visitId: visit.visitId,
+            payloads: [for (final u in batch) u.payload],
+          );
+        } on SyncFailure catch (failure) {
+          if (failure.retryable || !_payloadErrors.contains(failure.code)) {
+            rethrow;
+          }
+          if (batch.length > 1) {
+            singlesLeft = batch.length;
+            continue;
+          }
+          results = [UploadResult.refused(batch.single.saleId, failure.code)];
+        }
+        if (singlesLeft > 0) singlesLeft--;
         // One result per sale, in order; anything else is not an answer to
         // this batch, and nothing in it is acknowledged.
         if (results.length != batch.length ||
@@ -144,6 +168,12 @@ class CloudSync {
       return await _stop(generation, failure.code);
     }
   }
+
+  static const _payloadErrors = {
+    'invalid_body',
+    'malformed_json',
+    'payload_too_large',
+  };
 
   Future<SyncRunResult> _stop(int generation, String issue) async =>
       await store.updateVisit(generation, VisitsCompanion(issue: Value(issue)))

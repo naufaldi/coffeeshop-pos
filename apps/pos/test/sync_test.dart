@@ -22,6 +22,7 @@ class _Server extends FakeSyncGateway {
   /// Store the batch, then lose the reply, as a dropped connection would.
   bool dropReplies = false;
   SyncFailure? failAttach;
+  SyncFailure? failUpload;
 
   /// Holds each upload until completed, to land a reply after a reset.
   Completer<void>? gate;
@@ -61,6 +62,7 @@ class _Server extends FakeSyncGateway {
     required List<String> payloads,
   }) async {
     uploads++;
+    if (failUpload case final failure?) throw failure;
     await gate?.future;
     final results = await super.upload(
       capability: capability,
@@ -130,6 +132,66 @@ void main() {
 
   CloudSync cloud(RegisterController r) => r.services.sync!;
   DriftSaleStore store(RegisterController r) => cloud(r).store;
+
+  test(
+    'rapid adds and invalid cash cannot create an incompatible sale',
+    () async {
+      final (register, db) = await launch();
+      addTearDown(() => close(register, db));
+      for (var i = 0; i < 100; i++) {
+        register.add('es-kopi-susu');
+      }
+      expect(register.cartCount, 99);
+      expect(await register.checkoutCash(100000001), isNull);
+      expect(register.cartCount, 99);
+      expect(await db.select(db.sales).get(), isEmpty);
+      expect(await db.select(db.uploadQueue).get(), isEmpty);
+      final sale = (await register.checkoutCash(1782000))!;
+      expect(sale.lines.single.quantity, 99);
+      expect(sale.changeIdr, 0);
+    },
+  );
+
+  test('direct writes reject out-of-range lines and cash atomically', () async {
+    final (register, db) = await launch();
+    addTearDown(() => close(register, db));
+    for (final (quantity, cash) in [(100, 1800000), (1, 100000001)]) {
+      await expectLater(
+        store(register).save(
+          id: 'invalid-sale-0001',
+          createdAt: DateTime.utc(2026, 12, 1),
+          lines: [
+            SaleLine(
+              itemId: 'es-kopi-susu',
+              name: 'Es Kopi Susu',
+              unitPriceIdr: 18000,
+              quantity: quantity,
+            ),
+          ],
+          cashTenderedIdr: cash,
+        ),
+        throwsArgumentError,
+      );
+    }
+    expect(await db.select(db.sales).get(), isEmpty);
+    expect(await db.select(db.saleLines).get(), isEmpty);
+    expect(await db.select(db.uploadQueue).get(), isEmpty);
+  });
+
+  test('an expired upload stops the visit and keeps its receipt', () async {
+    final (register, db) = await launch();
+    addTearDown(() => close(register, db));
+    final sale = await ringUp(register);
+    server.failUpload = const SyncFailure('sandbox_expired', retryable: false);
+    connection.value = true;
+    await settle(register);
+    expect(register.syncIssue, 'sandbox_expired');
+    server.failUpload = null;
+    await register.syncNow();
+    expect(server.uploads, 1);
+    expect(register.saleById(sale.id)!.syncState, SyncState.savedOnDevice);
+    expect((await store(register).nextUploads(10)).single.saleId, sale.id);
+  });
 
   test('offline with sync on: the receipt and one upload entry commit '
       'together and survive a restart unchanged', () async {

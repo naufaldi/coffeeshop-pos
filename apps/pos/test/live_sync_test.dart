@@ -147,6 +147,89 @@ void main() {
 
   DriftSaleStore store(RegisterController r) => r.services.sync!.store;
 
+  test(
+    'legacy invalid receipts do not strand a later sale after restart',
+    () async {
+      var (register, db) = await launch();
+      connection.value = true;
+      await settle(register);
+      connection.value = false;
+      final visit = (await store(register).activeVisit())!;
+      final bulk = await sell(register, ['es-kopi-susu'], 1800000);
+      final cash = await sell(register, ['es-kopi-susu'], 18000);
+      // Restore an older install's receipts, frozen uploads and stopped visit.
+      await db.customStatement(
+        'UPDATE sale_lines SET quantity = 100 WHERE sale_id = ?',
+        [bulk.id],
+      );
+      await db.customStatement(
+        'UPDATE sales SET cash_tendered_idr = 100000001 WHERE id = ?',
+        [cash.id],
+      );
+      await db.customStatement(
+        '''
+      UPDATE upload_queue SET payload = json_set(payload,
+        '\$.lines[0].quantity', 100, '\$.totalIdr', 1800000, '\$.changeIdr', 0)
+      WHERE sale_id = ?
+    ''',
+        [bulk.id],
+      );
+      await db.customStatement(
+        '''
+      UPDATE upload_queue SET payload = json_set(payload,
+        '\$.cashTenderedIdr', 100000001, '\$.changeIdr', 99982001)
+      WHERE sale_id = ?
+    ''',
+        [cash.id],
+      );
+      await db.customStatement("UPDATE visits SET issue = 'invalid_body'");
+      final originals = await db.select(db.uploadQueue).get();
+      await close(register, db);
+
+      (register, db) = await launch();
+      final valid = await sell(
+        register,
+        List.filled(99, 'es-kopi-susu'),
+        100000000,
+      );
+      connection.value = true;
+      await settle(register);
+      expect(register.syncIssue, isNull);
+      expect(register.saleById(valid.id)!.syncState, SyncState.synced);
+      final requests = proxy.syncRequests;
+      await close(register, db);
+
+      (register, db) = await launch();
+      await settle(register);
+      expect(
+        proxy.syncRequests,
+        requests,
+        reason: 'no retry of refused receipts',
+      );
+      expect((await store(register).activeVisit())!.sandboxId, visit.sandboxId);
+      expect(register.saleById(valid.id)!.syncState, SyncState.synced);
+      expect(register.saleById(bulk.id)!.lines.single.quantity, 100);
+      expect(register.saleById(cash.id)!.cashTenderedIdr, 100000001);
+      final retained = await db.select(db.uploadQueue).get();
+      expect(retained, hasLength(2));
+      for (final original in originals) {
+        final receipt = register.saleById(original.saleId)!;
+        expect(receipt.syncState, SyncState.needsAttention);
+        expect(receipt.syncIssue, 'invalid_body');
+        expect(
+          retained.singleWhere((u) => u.saleId == original.saleId).payload,
+          original.payload,
+        );
+      }
+      // ignore: avoid_print
+      print(
+        'LIVE legacy sandbox=${visit.sandboxId} valid=${valid.id} invalid=${bulk.id},${cash.id}',
+      );
+      await close(register, db);
+    },
+    skip: _api.isEmpty ? 'set --dart-define=LIVE_SYNC_API' : false,
+  );
+
   test('lost reply, second sale offline, restart, retry: one server copy each, '
       'same local receipts, synced', () async {
     var (register, db) = await launch();
