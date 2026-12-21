@@ -193,23 +193,31 @@ class CloudSync {
     try {
       await store.reset(nextVisit: next);
     } catch (_) {
-      await vault.delete(next.visitId);
+      await _discardCapability(next.visitId);
       rethrow;
     }
-    if (old == null) return;
-    final capability = await vault.read(old.visitId);
-    final sandboxId = old.sandboxId;
-    pendingRevoke = () async {
-      try {
-        if (capability != null && sandboxId != null) {
-          await gateway.revoke(capability: capability, sandboxId: sandboxId);
-        }
-      } catch (_) {
-        // Offline or refused: the old sandbox expires within 24 hours.
-      } finally {
-        await vault.delete(old.visitId);
+    if (old != null) pendingRevoke = _retire(old);
+  }
+
+  Future<void> _retire(VisitRow old) async {
+    try {
+      final sandboxId = old.sandboxId;
+      if (sandboxId == null) return;
+      final capability = await vault.read(old.visitId);
+      if (capability != null) {
+        await gateway.revoke(capability: capability, sandboxId: sandboxId);
       }
-    }();
+    } catch (_) {
+      // If the vault or server is unavailable, the sandbox expires within 24 hours.
+    } finally {
+      await _discardCapability(old.visitId);
+    }
+  }
+
+  Future<void> _discardCapability(String visitId) async {
+    try {
+      await vault.delete(visitId);
+    } catch (_) {}
   }
 
   String _hex(int bytes) => [

@@ -177,11 +177,15 @@ void main() {
     (services.store as DriftSaleStore).failNextWrite = true;
     await tapReset();
     await tester.tap(find.text('Hapus dan reset'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(
       find.text('Reset gagal. Penjualan di tablet ini tidak berubah.'),
       findsOneWidget,
     );
+    expect(find.text('Reset demo?'), findsOneWidget);
+    await tester.tap(find.text('Batal'));
+    await tester.pumpAndSettle();
     final stored = await services.store.loadAll();
     expect(
       [for (final s in stored) (s.receiptNumber, s.totalIdr)],
@@ -200,7 +204,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Belum ada pesanan'), findsNothing, reason: 'order kept');
 
+    (services.store as DriftSaleStore).failNextWrite = true;
     await tapReset();
+    await tester.tap(find.text('Hapus dan reset'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('Reset gagal.'), findsOneWidget);
     await tester.tap(find.text('Hapus dan reset'));
     await tester.pumpAndSettle();
     expect(find.text('Belum ada pesanan'), findsOneWidget);

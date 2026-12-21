@@ -285,6 +285,41 @@ void main() {
   }, skip: _api.isEmpty ? 'set --dart-define=LIVE_SYNC_API' : false);
 
   test(
+    'a rolled-back reset retains the offline queue until a successful retry',
+    () async {
+      var (register, db) = await launch();
+      addTearDown(() => close(register, db));
+      connection.value = true;
+      await settle(register);
+      connection.value = false;
+      final old = (await store(register).activeVisit())!;
+      final sale = await sell(register, ['americano'], 20000);
+      register.add('cappuccino');
+      store(register).failNextWrite = true;
+      expect(await register.resetDemo(), isFalse);
+      expect(register.quantityOf('cappuccino'), 1);
+      expect(await store(register).activeVisit(), old);
+      expect((await store(register).loadAll()).single.id, sale.id);
+      expect((await store(register).nextUploads(1)).single.saleId, sale.id);
+      expect(await register.resetDemo(), isTrue);
+      await register.services.sync!.pendingRevoke;
+      await close(register, db);
+      (register, db) = await launch();
+      expect(register.saleById(sale.id), isNull);
+      expect(await store(register).nextUploads(1), isEmpty);
+      final fresh = await sell(register, ['pisang-goreng'], 15000);
+      connection.value = true;
+      await settle(register);
+      expect(register.saleById(fresh.id)!.syncState, SyncState.synced);
+      expect(
+        (await store(register).activeVisit())!.sandboxId,
+        isNot(old.sandboxId),
+      );
+    },
+    skip: _api.isEmpty ? 'set --dart-define=LIVE_SYNC_API' : false,
+  );
+
+  test(
     'a reply that lands after a confirmed reset cannot touch the new visit',
     () async {
       final (register, db) = await launch();
