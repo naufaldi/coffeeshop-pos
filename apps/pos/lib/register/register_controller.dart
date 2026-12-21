@@ -9,6 +9,8 @@ import '../services/sync_client.dart';
 
 enum RegisterSection { menu, history, demo }
 
+enum RegisterStartup { idle, loading, failed, ready }
+
 /// Owns the visit: catalog, cart, saved sales and sync. Screens read it and
 /// report intent; it talks to the services.
 class RegisterController extends ChangeNotifier {
@@ -23,7 +25,8 @@ class RegisterController extends ChangeNotifier {
 
   List<CatalogItem> catalog = const [];
   List<Sale> sales = const [];
-  bool loaded = false;
+  RegisterStartup _startup = RegisterStartup.idle;
+  RegisterStartup get startup => _startup;
   bool guestStarted = false;
   bool syncing = false;
 
@@ -49,12 +52,24 @@ class RegisterController extends ChangeNotifier {
   bool get syncEnabled => services.sync != null;
 
   Future<void> load() async {
-    final fixture = await services.catalog.load();
-    catalog = fixture.items;
-    _examples = fixture.exampleHistory(services.clock());
-    await _reloadSales();
-    loaded = true;
+    if (_startup == RegisterStartup.loading ||
+        _startup == RegisterStartup.ready) {
+      return;
+    }
+    _startup = RegisterStartup.loading;
     notifyListeners();
+    try {
+      final fixture = await services.catalog.load();
+      final examples = fixture.exampleHistory(services.clock());
+      final recorded = await services.store.loadAll();
+      catalog = fixture.items;
+      _examples = examples;
+      sales = [...recorded, ...examples];
+      _startup = RegisterStartup.ready;
+    } catch (_) {
+      _startup = RegisterStartup.failed;
+    }
+    if (hasListeners) notifyListeners();
   }
 
   Future<void> _reloadSales() async {
