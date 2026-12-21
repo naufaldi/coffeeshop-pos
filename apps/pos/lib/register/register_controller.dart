@@ -53,6 +53,7 @@ class RegisterController extends ChangeNotifier {
     catalog = fixture.items;
     _examples = fixture.exampleHistory(services.clock());
     await _reloadSales();
+    syncIssue = await services.sync?.visitIssue();
     loaded = true;
     notifyListeners();
   }

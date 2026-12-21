@@ -60,7 +60,13 @@ class CloudSync {
   Duration? retryAfter;
 
   /// Why the visit stopped syncing, or null while it can sync.
-  Future<String?> visitIssue() async => (await store.activeVisit())?.issue;
+  Future<String?> visitIssue() async {
+    final visit = await store.activeVisit();
+    return visit == null || _recoverable(visit) ? null : visit.issue;
+  }
+
+  bool _recoverable(VisitRow visit) =>
+      visit.sandboxId != null && _payloadErrors.contains(visit.issue);
 
   Future<VisitRow> _visit() async {
     if (await store.activeVisit() case final visit?) return visit;
@@ -77,7 +83,7 @@ class CloudSync {
     final visit = await _visit();
     final generation = visit.generation;
     if (visit.issue != null) {
-      if (visit.sandboxId == null || !_payloadErrors.contains(visit.issue)) {
+      if (!_recoverable(visit)) {
         return SyncRunResult.stopped;
       }
       if (!await store.updateVisit(

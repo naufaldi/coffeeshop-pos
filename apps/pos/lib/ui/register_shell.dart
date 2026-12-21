@@ -94,6 +94,24 @@ class SyncStatus extends StatelessWidget {
         MediaQuery.sizeOf(context).width /
             MediaQuery.textScalerOf(context).scale(1) <
         480;
+    if (register.syncIssue != null) {
+      void open() => showSyncSheet(context);
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(end: 8),
+        child: Semantics(
+          button: true,
+          label: 'Sinkronisasi berhenti',
+          excludeSemantics: true,
+          onTap: open,
+          child: PaymentSyncBadge(
+            PaymentSyncState.needsAttention,
+            key: const Key('sync-status'),
+            label: compact ? 'Berhenti' : 'Sinkronisasi berhenti',
+            onPressed: open,
+          ),
+        ),
+      );
+    }
     final short = !compact
         ? null
         : switch ((register.online, register.syncing)) {

@@ -18,6 +18,8 @@ class HistoryScreen extends StatelessWidget {
     final theme = PaymentTheme.of(context);
     final l10n = PaymentLocalizations.of(context);
     final wide = isTablet(context);
+    final stopped = register.syncIssue != null;
+    final refused = register.refusedCount;
     final gap = theme.space(wide ? PaymentSpace.section : PaymentSpace.block);
     final todays = [
       for (final s in register.sales)
@@ -41,8 +43,15 @@ class HistoryScreen extends StatelessWidget {
                     ),
                     if (register.syncEnabled)
                       PaymentPropertyListItem(
-                        label: 'Belum tersinkron',
+                        label: stopped
+                            ? 'Sinkronisasi berhenti'
+                            : 'Menunggu sinkronisasi',
                         valueText: '${register.pendingSales.length}',
+                      ),
+                    if (register.syncEnabled && refused > 0)
+                      PaymentPropertyListItem(
+                        label: 'Ditolak server',
+                        valueText: '$refused',
                       ),
                   ],
                 ),
@@ -81,7 +90,10 @@ class HistoryScreen extends StatelessWidget {
                                 spacing: theme.space(PaymentSpace.related),
                                 runSpacing: theme.space(PaymentSpace.inline),
                                 children: [
-                                  SyncBadge(sale.syncState),
+                                  SyncBadge(
+                                    sale.syncState,
+                                    stopped: stopped && !sale.isExample,
+                                  ),
                                   if (sale.isExample)
                                     const PaymentBadge(
                                       tone: StatusTone.neutral,

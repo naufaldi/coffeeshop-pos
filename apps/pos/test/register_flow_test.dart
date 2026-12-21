@@ -1,4 +1,5 @@
 import 'package:coffeeshop_pos/app.dart';
+import 'package:coffeeshop_pos/domain/models.dart';
 import 'package:coffeeshop_pos/register/register_controller.dart';
 import 'package:coffeeshop_pos/services/fake_services.dart';
 import 'package:coffeeshop_pos/services/local_store.dart';
@@ -46,6 +47,113 @@ Future<void> _ringUpP2Order(WidgetTester tester) async {
 }
 
 void main() {
+  for (final (stopped, waiting) in [(false, 0), (false, 1), (true, 1)]) {
+    testWidgets(
+      'offline history separates refusals from $waiting ${stopped ? 'stopped' : 'waiting'} uploads',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final services = fakeServices();
+        final store = services.store as DriftSaleStore;
+        addTearDown(store.db.close);
+        await store.ensureVisit(
+          VisitRow(
+            generation: 1,
+            visitId: 'demo',
+            issue: stopped ? 'sandbox_revoked' : null,
+          ),
+        );
+        Future<void> save(String id) => store.save(
+          id: id,
+          createdAt: DateTime(2026, 12, 4, 9, 30),
+          lines: const [
+            SaleLine(
+              itemId: 'espresso',
+              name: 'Espresso',
+              unitPriceIdr: 18000,
+              quantity: 1,
+            ),
+          ],
+          cashTenderedIdr: 20000,
+        );
+        await save('refused');
+        if (waiting > 0) {
+          await save('accepted');
+          await save('waiting');
+        }
+        await store.applyResults(
+          1,
+          accepted: {if (waiting > 0) 'accepted'},
+          refused: {'refused': 'conflict'},
+        );
+        await tester.pumpWidget(CoffeeshopApp(services: services));
+        await tester.pumpAndSettle();
+        Future<void> tap(Finder target) async {
+          await tester.ensureVisible(target);
+          await tester.pumpAndSettle();
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+        }
+
+        await tap(find.byKey(const Key('start-guest')));
+        await tap(find.text('Riwayat'));
+        void counts(Finder surface) {
+          expect(
+            find.descendant(
+              of: surface,
+              matching: find.bySemanticsLabel(RegExp(r'Ditolak server\s+1')),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: surface,
+              matching: find.bySemanticsLabel(
+                RegExp(
+                  stopped
+                      ? r'Sinkronisasi berhenti\s+1'
+                      : 'Menunggu sinkronisasi\\s+$waiting',
+                ),
+              ),
+            ),
+            findsOneWidget,
+          );
+        }
+
+        counts(find.byType(PaymentPropertyList));
+        await tap(find.byKey(const Key('sync-status')));
+        counts(find.byType(PaymentSheet));
+        if (waiting == 0) {
+          expect(find.text('1 penjualan ditolak server'), findsOneWidget);
+          expect(find.textContaining('tertunda'), findsNothing);
+        }
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tap(find.text('CS-0001'));
+        expect(find.textContaining('tidak akan dikirim ulang'), findsOneWidget);
+        if (waiting == 0) return;
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tap(find.text('CS-0002'));
+        expect(
+          find.text('Server sudah menerima penjualan ini.'),
+          findsOneWidget,
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tap(find.text('CS-0003'));
+        if (!stopped) {
+          expect(find.textContaining('dicoba lagi otomatis'), findsOneWidget);
+          return;
+        }
+        expect(find.text('Sinkronisasi berhenti'), findsOneWidget);
+        expect(find.textContaining('Struk tetap sah'), findsOneWidget);
+        expect(find.textContaining('antrean'), findsNothing);
+      },
+    );
+  }
+
   for (final sync in [false, true]) {
     testWidgets(
       'storage through reconnect: ${sync ? 'queued' : 'local only'}',
