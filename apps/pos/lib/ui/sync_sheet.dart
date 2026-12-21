@@ -80,7 +80,7 @@ class SyncSheet extends StatelessWidget {
                   'Server menolak kunjungan ini ($issue). Kasir tetap jalan; '
                   'penjualan tetap di perangkat ini sampai reset demo.',
             )
-          else if (!register.online)
+          else if (!register.online && (pending > 0 || refused == 0))
             const PaymentBanner(
               tone: StatusTone.warning,
               icon: Icons.cloud_off_outlined,
@@ -98,15 +98,17 @@ class SyncSheet extends StatelessWidget {
               tone: pending == 0 && refused == 0
                   ? StatusTone.success
                   : StatusTone.warning,
-              icon: Icons.cloud_done_outlined,
+              icon: refused > 0
+                  ? Icons.sync_problem
+                  : Icons.cloud_done_outlined,
               title: pending > 0
                   ? '$pending menunggu sinkron'
                   : refused > 0
                   ? '$refused penjualan ditolak server'
                   : 'Semua penjualan tersinkron',
               message: refused > 0
-                  ? 'Buka struknya di Riwayat untuk alasannya. Struk tetap '
-                        'sah di perangkat ini.'
+                  ? 'Penjualan yang ditolak tidak dikirim ulang. Lihat alasannya '
+                        'di Riwayat. Struk tetap sah di perangkat ini.'
                   : null,
             ),
           SizedBox(height: theme.space(PaymentSpace.block)),
@@ -117,7 +119,9 @@ class SyncSheet extends StatelessWidget {
                 valueText: register.online ? 'Online' : 'Offline',
               ),
               PaymentPropertyListItem(
-                label: 'Menunggu sinkronisasi',
+                label: issue == null
+                    ? 'Menunggu sinkronisasi'
+                    : 'Sinkronisasi berhenti',
                 valueText: '$pending',
               ),
               PaymentPropertyListItem(

@@ -174,7 +174,9 @@ class _BrandPanel extends StatelessWidget {
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Text(
-                  RegisterScope.of(context).syncEnabled
+                  RegisterScope.of(context).syncIssue != null
+                      ? 'Kasir tetap bisa dipakai. Buka Riwayat untuk melihat struk.'
+                      : RegisterScope.of(context).syncEnabled
                       ? 'Catat penjualan tunai tanpa internet. Cek antrean '
                             'sinkronisasi lewat lencana di layar kasir.'
                       : 'Catat penjualan tunai tanpa internet. Struk tersedia '

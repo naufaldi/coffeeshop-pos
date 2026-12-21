@@ -62,6 +62,7 @@ class RegisterController extends ChangeNotifier {
       final fixture = await services.catalog.load();
       final examples = fixture.exampleHistory(services.clock());
       final recorded = await services.store.loadAll();
+      syncIssue = await services.sync?.visitIssue();
       catalog = fixture.items;
       _examples = examples;
       sales = [...recorded, ...examples];

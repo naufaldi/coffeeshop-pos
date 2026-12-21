@@ -11,7 +11,10 @@ import 'theme.dart';
 
 String rupiah(int amount) => const MoneyFormat('id').format(Money.idr(amount));
 
-String saleStorageMessage(RegisterController register) => register.syncEnabled
+String saleStorageMessage(RegisterController register) =>
+    register.syncIssue != null
+    ? 'Sinkronisasi berhenti. Penjualan tetap tersimpan di perangkat ini.'
+    : register.syncEnabled
     ? 'Penjualan tersimpan di perangkat ini dan masuk antrean sinkronisasi.'
     : 'Penjualan tersimpan hanya di perangkat ini, meski ada internet.';
 
@@ -45,17 +48,29 @@ const splitBreakpoint = 720.0;
 
 /// Rakit's sync badge for a sale's [SyncState].
 class SyncBadge extends StatelessWidget {
-  const SyncBadge(this.state, {super.key});
+  const SyncBadge(this.state, {super.key, required this.stopped});
 
   final SyncState state;
+  final bool stopped;
 
   @override
-  Widget build(BuildContext context) => PaymentSyncBadge(switch (state) {
-    SyncState.savedOnDevice => PaymentSyncState.savedOnDevice,
-    SyncState.syncing => PaymentSyncState.syncing,
-    SyncState.synced => PaymentSyncState.synced,
-    SyncState.needsAttention => PaymentSyncState.needsAttention,
-  });
+  Widget build(BuildContext context) => switch (state) {
+    SyncState.savedOnDevice when stopped => const PaymentBadge(
+      tone: StatusTone.danger,
+      icon: Icons.cloud_off_outlined,
+      label: 'Sinkronisasi berhenti',
+    ),
+    SyncState.savedOnDevice => const PaymentSyncBadge(
+      PaymentSyncState.savedOnDevice,
+    ),
+    SyncState.syncing => const PaymentSyncBadge(PaymentSyncState.syncing),
+    SyncState.synced => const PaymentSyncBadge(PaymentSyncState.synced),
+    SyncState.needsAttention => const PaymentBadge(
+      tone: StatusTone.danger,
+      icon: Icons.sync_problem,
+      label: 'Ditolak server',
+    ),
+  };
 }
 
 /// A product's picture: its category glyph on the neutral grey tile, the

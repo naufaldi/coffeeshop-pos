@@ -57,6 +57,7 @@ class ReceiptScreen extends StatelessWidget {
     final (tone, icon, title, message) = _syncCopy(
       sale.syncState,
       issue: sale.syncIssue,
+      stopped: register.syncIssue != null && !sale.isExample,
       queued: register.syncEnabled && !sale.isExample,
     );
     final status = Column(
@@ -156,14 +157,22 @@ class ReceiptScreen extends StatelessWidget {
 (StatusTone, IconData, String, String) _syncCopy(
   SyncState state, {
   String? issue,
+  required bool stopped,
   required bool queued,
 }) => switch (state) {
+  SyncState.savedOnDevice when stopped => (
+    StatusTone.danger,
+    Icons.cloud_off_outlined,
+    'Sinkronisasi berhenti',
+    'Pengiriman untuk kunjungan ini berhenti. Struk tetap sah di perangkat ini.',
+  ),
   SyncState.savedOnDevice => (
     StatusTone.warning,
     Icons.phone_android,
     'Tersimpan di perangkat',
     queued
-        ? 'Penjualan ini sah dan masih dalam antrean sinkronisasi.'
+        ? 'Penjualan ini sah dan masih dalam antrean sinkronisasi. '
+              'Pengiriman akan dicoba lagi otomatis.'
         : 'Penjualan ini sah dan tersimpan hanya di perangkat ini.',
   ),
   SyncState.syncing => (
