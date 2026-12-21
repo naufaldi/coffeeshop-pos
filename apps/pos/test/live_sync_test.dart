@@ -175,7 +175,9 @@ void main() {
       expect(r.saleById(sale.id)!.syncState, SyncState.synced);
     }
     final visit = (await store(r).activeVisit())!;
-    print('LIVE mixed sandbox=${visit.sandboxId} cash=${cash.id} qr=${qr.id}');
+    stdout.writeln(
+      'LIVE mixed sandbox=${visit.sandboxId} cash=${cash.id} qr=${qr.id}',
+    );
     await close(r, db);
   }, skip: _api.isEmpty);
 

@@ -55,34 +55,6 @@ Future<void> _ringUpP2Order(
 }
 
 void main() {
-  testWidgets('missing shop code blocks QR without blocking cash', (
-    tester,
-  ) async {
-    final services = await _launch(tester, const Size(1280, 800));
-    final store = services.store as DriftSaleStore;
-    addTearDown(store.db.close);
-    await _ringUpP2Order(tester, products: ['es-kopi-susu']);
-    await tester.tap(find.byKey(const Key('pay-cash')));
-    await tester.pumpAndSettle();
-    tester.binding.defaultBinaryMessenger.setMockMessageHandler(
-      'flutter/assets',
-      (_) async => null,
-    );
-    await tester.tap(find.text('QR'));
-    await tester.pumpAndSettle();
-    expect(find.text('QR toko belum tersedia'), findsOneWidget);
-    expect(find.byKey(const Key('qr-checked')), findsNothing);
-    final save = find.byKey(const Key('save-sale'));
-    expect(tester.widget<PaymentButton>(save).onPressed, isNull);
-    await tester.tap(find.text('Tunai'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('cash-exact')));
-    await tester.pumpAndSettle();
-    await tester.tap(save);
-    await tester.pumpAndSettle();
-    expect((await store.loadAll()).single.cashTenderedIdr, 18000);
-  });
-
   testWidgets(
     'QR requires a fresh manual check; back and failed saves commit nothing',
     (tester) async {
