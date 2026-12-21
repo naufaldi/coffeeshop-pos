@@ -181,11 +181,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
           ],
           SizedBox(height: theme.space(PaymentSpace.group)),
-          Text(
-            'Penjualan disimpan di perangkat ini dulu. Sinkronisasi ke cloud '
-            'berjalan terpisah dan tidak menahan kasir.',
-            style: type.caption,
-          ),
+          Text(saleStorageMessage(register), style: type.caption),
         ],
       ),
     );

@@ -21,10 +21,10 @@ flutter run
 
 Try this flow:
 
-1. **Coba Coffeeshop** opens the register in airplane mode too. The badge at the top right reads **Tersimpan di perangkat**.
+1. **Coba Coffeeshop** opens the register in airplane mode too. By default the badge reads **Tersimpan di perangkat** (**Di perangkat** on a compact phone). Tap it to see **Mode lokal**. Sales stay on this device even after reconnecting.
 2. Tap 2× Es Kopi Susu and 1× Roti Bakar Cokelat. On a phone, tap **Lihat pesanan**; a tablet shows the cart beside the menu.
 3. **Bayar tunai** → enter Rp40.000 to see it rejected, then pick **Rp50.000**: change is Rp2.000.
-4. **Simpan penjualan** shows receipt `CS-0001`, marked **Tersimpan di perangkat**.
+4. **Simpan penjualan** shows receipt `CS-0001`, marked **Tersimpan di perangkat**. With [test sync](#test-sync) enabled, save offline to see the sale queued. Tap **Transaksi baru**, then the connection badge (**Offline · 1** on a compact phone) to check **Menunggu sinkronisasi** and **Tersinkron** counts. Reconnecting starts an upload attempt. **Online** alone does not confirm it: reopen the receipt in **Riwayat** and look for **Tersinkron** after the server accepts it.
 5. Force-stop the app (`adb shell am force-stop dev.naufaldi.coffeeshop.coffeeshop_pos` or swipe it away) and reopen it: **Riwayat** still lists `CS-0001` with the same lines, total and change, beside the example receipts. The cart starts empty.
 6. **Demo** has **Gagalkan penyimpanan berikutnya**: the next save or reset fails halfway and rolls back, so the cart and history stay as they were. **Reset demo** warns first; **Batal** changes nothing, and **Hapus dan reset** deletes the recorded sales and the open order for good and restores the example history.
 

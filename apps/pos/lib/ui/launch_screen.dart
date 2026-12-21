@@ -82,13 +82,11 @@ class LaunchScreen extends StatelessWidget {
                     style: type.bodyFor(context),
                   ),
                   SizedBox(height: theme.space(PaymentSpace.group)),
-                  const PaymentBanner(
+                  PaymentBanner(
                     tone: StatusTone.info,
                     icon: Icons.wifi_off,
                     title: 'Bisa dipakai tanpa internet',
-                    message:
-                        'Penjualan tunai disimpan di perangkat ini dulu, lalu '
-                        'disinkronkan saat koneksi kembali.',
+                    message: saleStorageMessage(register),
                   ),
                   SizedBox(height: theme.space(PaymentSpace.section)),
                   if (!pinned) ...[
@@ -176,8 +174,11 @@ class _BrandPanel extends StatelessWidget {
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Text(
-                  'Kasir offline untuk kedai kopi. Catat penjualan tunai '
-                  'tanpa internet; struk tersinkron saat koneksi kembali.',
+                  RegisterScope.of(context).syncEnabled
+                      ? 'Catat penjualan tunai tanpa internet. Cek antrean '
+                            'sinkronisasi lewat lencana di layar kasir.'
+                      : 'Catat penjualan tunai tanpa internet. Struk tersedia '
+                            'hanya di perangkat ini.',
                   style: type
                       .bodyFor(context)
                       .copyWith(color: Palette.onActionMuted, fontSize: 17),

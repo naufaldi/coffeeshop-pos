@@ -3,6 +3,7 @@ import 'package:coffeeshop_pos/register/register_controller.dart';
 import 'package:coffeeshop_pos/services/fake_services.dart';
 import 'package:coffeeshop_pos/services/local_store.dart';
 import 'package:coffeeshop_pos/services/services.dart';
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rakit_ui/rakit_ui.dart';
@@ -45,6 +46,63 @@ Future<void> _ringUpP2Order(WidgetTester tester) async {
 }
 
 void main() {
+  for (final sync in [false, true]) {
+    testWidgets(
+      'storage through reconnect: ${sync ? 'queued' : 'local only'}',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final services = sync
+            ? fakeServices(syncLatency: _syncLatency)
+            : localServices(LocalDatabase(NativeDatabase.memory()));
+        addTearDown((services.store as DriftSaleStore).db.close);
+        await tester.pumpWidget(CoffeeshopApp(services: services));
+        await tester.pumpAndSettle();
+        final storage = sync
+            ? 'antrean sinkronisasi'
+            : 'hanya di perangkat ini';
+        expect(find.textContaining(storage), findsNWidgets(2));
+        expect(find.textContaining('saat koneksi kembali'), findsNothing);
+
+        Future<void> tap(String key) async {
+          await tester.tap(find.byKey(Key(key)));
+          await tester.pumpAndSettle();
+        }
+
+        await tap('start-guest');
+        await tap('add-es-kopi-susu');
+        await tap('pay-cash');
+        expect(find.textContaining(storage), findsOneWidget);
+        await tap('cash-exact');
+        await tap('save-sale');
+        expect(find.textContaining(storage), findsOneWidget);
+        (services.connectivity as FakeConnectivity).value = true;
+        await tester.pump();
+        expect(find.text('Tersinkron'), findsNothing);
+        if (sync) {
+          await tester.pump(_syncLatency);
+          await tester.pump(_syncLatency);
+          await tester.pumpAndSettle();
+          expect(find.text('Tersinkron'), findsOneWidget);
+          expect(find.textContaining('Server sudah menerima'), findsOneWidget);
+        } else {
+          expect(find.textContaining(storage), findsOneWidget);
+        }
+        await tap('new-sale');
+        await tap('sync-status');
+        expect(
+          find.text(sync ? 'Semua penjualan tersinkron' : 'Mode lokal'),
+          findsOneWidget,
+        );
+        if (!sync) {
+          expect(find.textContaining(storage), findsOneWidget);
+          expect(find.text('Sinkronkan sekarang'), findsNothing);
+        }
+      },
+    );
+  }
+
   testWidgets('tile, add button and cart stop at 99 per product', (
     tester,
   ) async {
