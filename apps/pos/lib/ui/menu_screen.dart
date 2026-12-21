@@ -358,7 +358,7 @@ class CartPanel extends StatelessWidget {
           total: Money.idr(register.cartTotalIdr),
           action: PaymentButton(
             key: const Key('pay-cash'),
-            label: 'Bayar tunai',
+            label: 'Bayar',
             size: PaymentSize.large,
             icon: large || MediaQuery.textScalerOf(context).scale(16) <= 16
                 ? Icons.payments_outlined

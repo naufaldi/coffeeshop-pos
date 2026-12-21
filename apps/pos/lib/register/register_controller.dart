@@ -160,10 +160,16 @@ class RegisterController extends ChangeNotifier {
   /// Records a cash sale on the device. Returns the saved sale, or null when
   /// the cart is empty, cash is out of range or the local save failed; in every
   /// null case the cart stays as it was.
-  Future<Sale?> checkoutCash(int cashIdr) async {
+  Future<Sale?> checkoutCash(int cashIdr) => _checkout(Tender.cash, cashIdr);
+
+  Future<Sale?> confirmQr() => _checkout(Tender.manualQr, null);
+
+  Future<Sale?> _checkout(Tender tender, int? cashIdr) async {
     final lines = cartLines;
     final total = cartTotalIdr;
-    if (saving || lines.isEmpty || cashIdr < total || cashIdr > maxAmountIdr) {
+    if (saving ||
+        lines.isEmpty ||
+        (cashIdr != null && (cashIdr < total || cashIdr > maxAmountIdr))) {
       return null;
     }
     saving = true;
@@ -175,6 +181,7 @@ class RegisterController extends ChangeNotifier {
         id: _pendingSaleId ??= services.newSaleId(),
         createdAt: services.clock(),
         lines: lines,
+        tender: tender,
         cashTenderedIdr: cashIdr,
       );
     } catch (_) {

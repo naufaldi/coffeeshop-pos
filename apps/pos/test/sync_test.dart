@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'generated_migrations/schema.dart';
 import 'generated_migrations/schema_v1.dart' as v1;
+import 'generated_migrations/schema_v2.dart' as v2;
 
 /// The fake server, with switches for the failures the scripts need.
 class _Server extends FakeSyncGateway {
@@ -542,7 +543,7 @@ void main() {
 
     final db = LocalDatabase(schema.newConnection());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 2);
+    await verifier.migrateAndValidate(db, 3);
     final stored = await DriftSaleStore(db).loadAll();
     expect(
       [
@@ -562,6 +563,38 @@ void main() {
     expect(await sync.run(), SyncRunResult.done);
     expect(server.accepted.keys, ['sale-from-v1-0001']);
   });
+
+  test(
+    'v2 upgrades without replacing a pending cash payload or its lines',
+    () async {
+      final verifier = SchemaVerifier(GeneratedHelper());
+      final schema = await verifier.schemaAt(2);
+      final old = v2.DatabaseAtV2(schema.newConnection());
+      const id = 'sale-from-v2-0001';
+      const frozen =
+          '{"saleId":"sale-from-v2-0001", "cashTenderedIdr":20000,"changeIdr":2000}';
+      await old.customStatement(
+        "INSERT INTO sales VALUES (?, 1, 'CS-0001', 1700000000, 20000, 0)",
+        [id],
+      );
+      await old.customStatement(
+        "INSERT INTO sale_lines VALUES (?, 0, 'es-kopi-susu', 'Es Kopi Susu', 18000, 1)",
+        [id],
+      );
+      await old.customStatement(
+        'INSERT INTO upload_queue VALUES (?, ?, NULL)',
+        [id, frozen],
+      );
+      await old.close();
+      final db = LocalDatabase(schema.newConnection());
+      addTearDown(db.close);
+      await verifier.migrateAndValidate(db, 3);
+      final store = DriftSaleStore(db, queueUploads: true);
+      final sale = (await store.loadAll()).single;
+      expect((sale.id, sale.totalIdr, sale.changeIdr), (id, 18000, 2000));
+      expect((await store.nextUploads(1)).single.payload, frozen);
+    },
+  );
 
   Future<void> advance(WidgetTester tester) async {
     for (var i = 0; i < 20; i++) {

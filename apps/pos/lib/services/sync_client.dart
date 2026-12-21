@@ -347,7 +347,7 @@ class HttpSyncGateway implements SyncGateway {
         '{"visitId":${jsonEncode(visitId)},"sales":[${payloads.join(',')}]}';
     final reply = await _send(
       'POST',
-      'sandboxes/${Uri.encodeComponent(sandboxId)}/cash-sales:sync',
+      'sandboxes/${Uri.encodeComponent(sandboxId)}/sales:sync',
       capability,
       body,
     );

@@ -42,16 +42,17 @@ export interface SandboxRecord {
 }
 
 /** A validated sale ready to persist. `linesJson` is the frozen line snapshot. */
-export interface NewSale {
+export type NewSale = {
   readonly saleId: string
   readonly payloadDigest: string
   readonly receiptNumber: string
   readonly createdAt: string
   readonly linesJson: string
   readonly totalIdr: number
-  readonly cashTenderedIdr: number
-  readonly changeIdr: number
-}
+} & (
+  | { readonly cashTenderedIdr: number; readonly changeIdr: number }
+  | { readonly cashTenderedIdr: null; readonly changeIdr: null }
+)
 
 /** The acknowledgement stored with the first accepted copy of a sale. */
 export interface StoredSale {

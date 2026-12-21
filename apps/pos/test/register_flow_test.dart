@@ -55,6 +55,83 @@ Future<void> _ringUpP2Order(
 }
 
 void main() {
+  testWidgets('missing shop code blocks QR without blocking cash', (
+    tester,
+  ) async {
+    final services = await _launch(tester, const Size(1280, 800));
+    final store = services.store as DriftSaleStore;
+    addTearDown(store.db.close);
+    await _ringUpP2Order(tester, products: ['es-kopi-susu']);
+    await tester.tap(find.byKey(const Key('pay-cash')));
+    await tester.pumpAndSettle();
+    tester.binding.defaultBinaryMessenger.setMockMessageHandler(
+      'flutter/assets',
+      (_) async => null,
+    );
+    await tester.tap(find.text('QR'));
+    await tester.pumpAndSettle();
+    expect(find.text('QR toko belum tersedia'), findsOneWidget);
+    expect(find.byKey(const Key('qr-checked')), findsNothing);
+    final save = find.byKey(const Key('save-sale'));
+    expect(tester.widget<PaymentButton>(save).onPressed, isNull);
+    await tester.tap(find.text('Tunai'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('cash-exact')));
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect((await store.loadAll()).single.cashTenderedIdr, 18000);
+  });
+
+  testWidgets(
+    'QR requires a fresh manual check; back and failed saves commit nothing',
+    (tester) async {
+      final services = await _launch(tester, const Size(360, 800));
+      final store = services.store as DriftSaleStore;
+      addTearDown(store.db.close);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await _ringUpP2Order(tester, products: ['es-kopi-susu']);
+      await tap(find.byKey(const Key('open-cart')));
+      final save = find.byKey(const Key('save-sale'));
+      for (var attempt = 0; attempt < 2; attempt++) {
+        await tap(find.byKey(const Key('pay-cash')));
+        expect(find.text('QR'), findsOneWidget);
+        await tap(find.text('QR'));
+        expect(find.text('Contoh • Bukan untuk pembayaran'), findsOneWidget);
+        expect(tester.widget<PaymentButton>(save).onPressed, isNull);
+        await tap(find.byKey(const Key('qr-checked')));
+        if (attempt == 0) {
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        } else {
+          store.failNextWrite = true;
+          await tap(save);
+          expect(find.text('Gagal menyimpan'), findsOneWidget);
+        }
+        expect(await store.loadAll(), isEmpty);
+        expect(await store.nextUploads(10), isEmpty);
+      }
+      await tester.tap(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.text('QR manual'), findsOneWidget);
+      expect(find.text('Kembalian'), findsNothing);
+      expect((await store.loadAll()).single.cashTenderedIdr, isNull);
+      expect(
+        (await store.nextUploads(10)).single.payload,
+        contains('"confirmation":"cashier"'),
+      );
+    },
+  );
+
   for (final phone in [true, false]) {
     testWidgets('clear unpaid order on ${phone ? 'phone' : 'tablet'}', (
       tester,

@@ -1,8 +1,8 @@
 # Fault scenarios: tablet sync against local Worker and D1
 
-These scripts show that a cash receipt is never lost or duplicated when the network, the app process or the server's reply fails. They cover the tablet only; the phone run, admission caps and expiry cleanup (#7) are out of scope here.
+These scripts check cash and manual QR receipts when the network, the app process or the server's reply fails. Admission caps and expiry cleanup (#7) are out of scope here.
 
-The tablet stays the source of truth. With test sync on, each cash sale commits its receipt and one upload-queue entry in the same SQLite transaction. The queue entry holds the exact sale payload, so every retry sends the same sale ID and bytes. A sale is marked **Tersinkron** only after the server acknowledges that sale for the active visit. Reset bumps a visit generation in the same transaction that deletes the sales and the queue, so a reply for the old visit changes nothing.
+The tablet stays the source of truth. With test sync on, each sale commits its receipt and one upload-queue entry in the same SQLite transaction. The queue entry holds the exact sale payload, so every retry sends the same sale ID and bytes. A sale is marked **Tersinkron** only after the server acknowledges that sale for the active visit. Reset bumps a visit generation in the same transaction that deletes the sales and the queue, so a reply for the old visit changes nothing.
 
 ## Start the local API
 
@@ -24,6 +24,7 @@ flutter test test/live_sync_test.dart --dart-define=LIVE_SYNC_API=http://127.0.0
 
 | Script | What happens | Expected |
 | --- | --- | --- |
+| Mixed offline restart | Record Rp18.000 cash with Rp20.000 tender and another Rp18.000 by manual QR. Reopen SQLite, connect, lose the first reply and replay. | One D1 row per ID. Cash has Rp2.000 change. QR has method `qr_manual` and NULL tender and change. Both receipts sync. |
 | Lost reply, then restart | Sell 2× Es Kopi Susu + 1× Roti Bakar Cokelat for Rp50.000 offline. Go online; the Worker stores the sale and the proxy drops the reply. Go offline and sell a second sale. Close the database and reopen the app (a restart), then go online. | Both receipts keep their numbers (`CS-0001`, `CS-0002`) and become **Tersinkron**; the queue is empty; D1 has one row per sale. |
 | Exact replay | The retry after the lost reply re-sends `CS-0001` byte for byte. | The Worker answers `accepted` with `replayed: true`; no second row. |
 | Another visit's credential | Upload to the visit's sandbox with a different capability. | `401 unauthorized`, not retried. |
@@ -34,7 +35,7 @@ The test prints its sandbox and sale IDs. Compare local history with D1 afterwar
 ```sh
 cd services/api
 pnpm exec wrangler d1 execute DB --local --command \
-  "select sandbox_id, sale_id, receipt_number, total_idr, cash_tendered_idr, change_idr from sale order by sandbox_id, receipt_number"
+  "select sandbox_id, sale_id, receipt_number, method, total_idr, cash_tendered_idr, change_idr from sale order by sandbox_id, receipt_number"
 pnpm exec wrangler d1 execute DB --local --command \
   "select sale_id, count(*) n from sale group by sandbox_id, sale_id having n > 1"   # must be empty
 ```

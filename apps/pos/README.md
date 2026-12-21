@@ -1,8 +1,16 @@
 # Coffeeshop POS app
 
-A clickable Flutter register built with [Rakit UI](https://github.com/naufaldi/flutter_ui_payment), pinned to a Git commit in [pubspec.yaml](pubspec.yaml). The look follows [DESIGN.md](../../DESIGN.md). It covers the whole guest flow: launch, **Coba Coffeeshop**, the menu, the cart, cash checkout with change, the receipt, sales history and the local storage status.
+A clickable Flutter register built with [Rakit UI](https://github.com/naufaldi/flutter_ui_payment), pinned to a Git commit in [pubspec.yaml](pubspec.yaml). The look follows [DESIGN.md](../../DESIGN.md). It covers the whole guest flow: launch, **Coba Coffeeshop**, the menu, the cart, cash checkout with change, manual QR, the receipt, sales history and the local storage status.
 
-The menu and example receipts come from the bundled fixture (`assets/catalog.v1.json`, a copy of [`fixtures/catalog.v1.json`](../../fixtures/README.md)). Cash sales are stored in the tablet's SQLite database through Drift (`lib/services/local_store.dart`): one transaction commits the sale, its receipt number and its frozen lines, so a receipt survives a force-stop and a failed write leaves nothing behind. By default the app runs local-only: nothing is uploaded and nothing claims to be synced. An unfinished order is kept through rotation but not through a restart. There is no Clerk key or real payment yet.
+The menu and example receipts come from the bundled fixture (`assets/catalog.v1.json`, a copy of [`fixtures/catalog.v1.json`](../../fixtures/README.md)). Sales are stored in the tablet's SQLite database through Drift (`lib/services/local_store.dart`): one transaction commits the sale, its receipt number and its frozen lines, so a receipt survives a force-stop and a failed write leaves nothing behind. By default the app runs local-only: nothing is uploaded and nothing claims to be synced. An unfinished order is kept through rotation but not through a restart. There is no Clerk key or real payment yet.
+
+### Manual QR
+
+Choose **Bayar → QR**. The bundled static code is the literal text `COFFEESHOP-DEMO`. It cannot take payment. For a rehearsal, use a fictional amount and simulate the independent check yourself. Back out before saving to leave the cart intact. Returning to QR requires a new check.
+
+For an authorized private build, put the exact public text of the shop's static QR in `assets/qr/shop.txt` (UTF-8, no surrounding whitespace) and rebuild. Do not commit a shop's code, secrets or account data. Leave the file blank to disable QR. A missing or unencodable payload also disables it. Test readability and the recipient separately: the app checks that the payload can be rendered, not what it means. No code is fetched or uploaded.
+
+The amount appears separately. Confirm receipt of that exact amount in the shop's own records before checking the box and tapping **Simpan penjualan**. If you cannot check, do not record a QR sale. **QR manual** identifies a cashier entry, not bank verification. The app never initiates a transfer or receives payment callbacks.
 
 ### Test sync
 
@@ -23,7 +31,7 @@ Try this flow:
 
 1. **Coba Coffeeshop** opens the register in airplane mode too. By default the badge reads **Tersimpan di perangkat** (**Di perangkat** on a compact phone). Tap it to see **Mode lokal**. Sales stay on this device even after reconnecting.
 2. Tap 2× Es Kopi Susu and 1× Roti Bakar Cokelat. On a phone, tap **Lihat pesanan**; a tablet shows the cart beside the menu.
-3. **Bayar tunai** → enter Rp40.000 to see it rejected, then pick **Rp50.000**: change is Rp2.000.
+3. **Bayar** → **Tunai** → enter Rp40.000 to see it rejected, then pick **Rp50.000**: change is Rp2.000.
 4. **Simpan penjualan** shows receipt `CS-0001`, marked **Tersimpan di perangkat**. With [test sync](#test-sync) enabled, save offline to see the sale queued. Tap **Transaksi baru**, then the connection badge (**Offline · 1** on a compact phone) to check **Menunggu sinkronisasi** and **Tersinkron** counts. Reconnecting starts an upload attempt. **Online** alone does not confirm it: reopen the receipt in **Riwayat** and look for **Tersinkron** after the server accepts it.
 5. Force-stop the app (`adb shell am force-stop dev.naufaldi.coffeeshop.coffeeshop_pos` or swipe it away) and reopen it: **Riwayat** still lists `CS-0001` with the same lines, total and change, beside the example receipts. The cart starts empty.
 6. **Demo** has **Gagalkan penyimpanan berikutnya**: the next save or reset fails halfway and rolls back, so the cart and history stay as they were. **Reset demo** warns first; **Batal** changes nothing, and **Hapus dan reset** deletes the recorded sales and the open order for good and restores the example history.

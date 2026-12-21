@@ -59,9 +59,9 @@ class $SalesTable extends Sales with TableInfo<$SalesTable, SaleRow> {
   late final GeneratedColumn<int> cashTenderedIdr = GeneratedColumn<int>(
     'cash_tendered_idr',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.int,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   @override
   late final GeneratedColumnWithTypeConverter<SyncState, int> syncState =
@@ -133,8 +133,6 @@ class $SalesTable extends Sales with TableInfo<$SalesTable, SaleRow> {
           _cashTenderedIdrMeta,
         ),
       );
-    } else if (isInserting) {
-      context.missing(_cashTenderedIdrMeta);
     }
     return context;
   }
@@ -164,7 +162,7 @@ class $SalesTable extends Sales with TableInfo<$SalesTable, SaleRow> {
       cashTenderedIdr: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}cash_tendered_idr'],
-      )!,
+      ),
       syncState: $SalesTable.$convertersyncState.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.int,
@@ -190,14 +188,14 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
   final int receiptSeq;
   final String receiptNumber;
   final DateTime createdAt;
-  final int cashTenderedIdr;
+  final int? cashTenderedIdr;
   final SyncState syncState;
   const SaleRow({
     required this.id,
     required this.receiptSeq,
     required this.receiptNumber,
     required this.createdAt,
-    required this.cashTenderedIdr,
+    this.cashTenderedIdr,
     required this.syncState,
   });
   @override
@@ -207,7 +205,9 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
     map['receipt_seq'] = Variable<int>(receiptSeq);
     map['receipt_number'] = Variable<String>(receiptNumber);
     map['created_at'] = Variable<DateTime>(createdAt);
-    map['cash_tendered_idr'] = Variable<int>(cashTenderedIdr);
+    if (!nullToAbsent || cashTenderedIdr != null) {
+      map['cash_tendered_idr'] = Variable<int>(cashTenderedIdr);
+    }
     {
       map['sync_state'] = Variable<int>(
         $SalesTable.$convertersyncState.toSql(syncState),
@@ -222,7 +222,9 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
       receiptSeq: Value(receiptSeq),
       receiptNumber: Value(receiptNumber),
       createdAt: Value(createdAt),
-      cashTenderedIdr: Value(cashTenderedIdr),
+      cashTenderedIdr: cashTenderedIdr == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cashTenderedIdr),
       syncState: Value(syncState),
     );
   }
@@ -237,7 +239,7 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
       receiptSeq: serializer.fromJson<int>(json['receiptSeq']),
       receiptNumber: serializer.fromJson<String>(json['receiptNumber']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
-      cashTenderedIdr: serializer.fromJson<int>(json['cashTenderedIdr']),
+      cashTenderedIdr: serializer.fromJson<int?>(json['cashTenderedIdr']),
       syncState: $SalesTable.$convertersyncState.fromJson(
         serializer.fromJson<int>(json['syncState']),
       ),
@@ -251,7 +253,7 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
       'receiptSeq': serializer.toJson<int>(receiptSeq),
       'receiptNumber': serializer.toJson<String>(receiptNumber),
       'createdAt': serializer.toJson<DateTime>(createdAt),
-      'cashTenderedIdr': serializer.toJson<int>(cashTenderedIdr),
+      'cashTenderedIdr': serializer.toJson<int?>(cashTenderedIdr),
       'syncState': serializer.toJson<int>(
         $SalesTable.$convertersyncState.toJson(syncState),
       ),
@@ -263,14 +265,16 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
     int? receiptSeq,
     String? receiptNumber,
     DateTime? createdAt,
-    int? cashTenderedIdr,
+    Value<int?> cashTenderedIdr = const Value.absent(),
     SyncState? syncState,
   }) => SaleRow(
     id: id ?? this.id,
     receiptSeq: receiptSeq ?? this.receiptSeq,
     receiptNumber: receiptNumber ?? this.receiptNumber,
     createdAt: createdAt ?? this.createdAt,
-    cashTenderedIdr: cashTenderedIdr ?? this.cashTenderedIdr,
+    cashTenderedIdr: cashTenderedIdr.present
+        ? cashTenderedIdr.value
+        : this.cashTenderedIdr,
     syncState: syncState ?? this.syncState,
   );
   SaleRow copyWithCompanion(SalesCompanion data) {
@@ -329,7 +333,7 @@ class SalesCompanion extends UpdateCompanion<SaleRow> {
   final Value<int> receiptSeq;
   final Value<String> receiptNumber;
   final Value<DateTime> createdAt;
-  final Value<int> cashTenderedIdr;
+  final Value<int?> cashTenderedIdr;
   final Value<SyncState> syncState;
   final Value<int> rowid;
   const SalesCompanion({
@@ -346,14 +350,13 @@ class SalesCompanion extends UpdateCompanion<SaleRow> {
     required int receiptSeq,
     required String receiptNumber,
     required DateTime createdAt,
-    required int cashTenderedIdr,
+    this.cashTenderedIdr = const Value.absent(),
     required SyncState syncState,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        receiptSeq = Value(receiptSeq),
        receiptNumber = Value(receiptNumber),
        createdAt = Value(createdAt),
-       cashTenderedIdr = Value(cashTenderedIdr),
        syncState = Value(syncState);
   static Insertable<SaleRow> custom({
     Expression<String>? id,
@@ -380,7 +383,7 @@ class SalesCompanion extends UpdateCompanion<SaleRow> {
     Value<int>? receiptSeq,
     Value<String>? receiptNumber,
     Value<DateTime>? createdAt,
-    Value<int>? cashTenderedIdr,
+    Value<int?>? cashTenderedIdr,
     Value<SyncState>? syncState,
     Value<int>? rowid,
   }) {
@@ -1534,7 +1537,7 @@ typedef $$SalesTableCreateCompanionBuilder =
       required int receiptSeq,
       required String receiptNumber,
       required DateTime createdAt,
-      required int cashTenderedIdr,
+      Value<int?> cashTenderedIdr,
       required SyncState syncState,
       Value<int> rowid,
     });
@@ -1544,7 +1547,7 @@ typedef $$SalesTableUpdateCompanionBuilder =
       Value<int> receiptSeq,
       Value<String> receiptNumber,
       Value<DateTime> createdAt,
-      Value<int> cashTenderedIdr,
+      Value<int?> cashTenderedIdr,
       Value<SyncState> syncState,
       Value<int> rowid,
     });
@@ -1837,7 +1840,7 @@ class $$SalesTableTableManager
                 Value<int> receiptSeq = const Value.absent(),
                 Value<String> receiptNumber = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
-                Value<int> cashTenderedIdr = const Value.absent(),
+                Value<int?> cashTenderedIdr = const Value.absent(),
                 Value<SyncState> syncState = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SalesCompanion(
@@ -1855,7 +1858,7 @@ class $$SalesTableTableManager
                 required int receiptSeq,
                 required String receiptNumber,
                 required DateTime createdAt,
-                required int cashTenderedIdr,
+                Value<int?> cashTenderedIdr = const Value.absent(),
                 required SyncState syncState,
                 Value<int> rowid = const Value.absent(),
               }) => SalesCompanion.insert(

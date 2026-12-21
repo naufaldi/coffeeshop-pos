@@ -70,6 +70,8 @@ enum SyncState {
   needsAttention,
 }
 
+enum Tender { cash, manualQr }
+
 class Sale {
   const Sale({
     required this.id,
@@ -87,7 +89,9 @@ class Sale {
   final String receiptNumber;
   final DateTime createdAt;
   final List<SaleLine> lines;
-  final int cashTenderedIdr;
+  final int? cashTenderedIdr;
+  Tender get tender => cashTenderedIdr == null ? Tender.manualQr : Tender.cash;
+  String get methodLabel => tender == Tender.cash ? 'Tunai' : 'QR manual';
   final SyncState syncState;
 
   /// The server's code when [syncState] is [SyncState.needsAttention], such
@@ -98,7 +102,8 @@ class Sale {
   final bool isExample;
 
   int get totalIdr => lines.fold(0, (sum, line) => sum + line.totalIdr);
-  int get changeIdr => cashTenderedIdr - totalIdr;
+  int? get changeIdr =>
+      cashTenderedIdr == null ? null : cashTenderedIdr! - totalIdr;
   int get itemCount => lines.fold(0, (sum, line) => sum + line.quantity);
 
   Sale copyWith({SyncState? syncState}) => Sale(
