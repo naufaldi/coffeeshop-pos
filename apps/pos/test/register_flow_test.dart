@@ -1,4 +1,5 @@
 import 'package:coffeeshop_pos/app.dart';
+import 'package:coffeeshop_pos/register/register_controller.dart';
 import 'package:coffeeshop_pos/services/fake_services.dart';
 import 'package:coffeeshop_pos/services/local_store.dart';
 import 'package:coffeeshop_pos/services/services.dart';
@@ -44,6 +45,65 @@ Future<void> _ringUpP2Order(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('tile, add button and cart stop at 99 per product', (
+    tester,
+  ) async {
+    await _launch(tester, const Size(1280, 800));
+    final tile = find.byKey(const Key('add-es-kopi-susu'));
+    final register = RegisterScope.of(tester.element(tile));
+    for (var i = 0; i < 98; i++) {
+      register.add('es-kopi-susu');
+    }
+    await tester.pumpAndSettle();
+    final plus = find.descendant(of: tile, matching: find.byIcon(Icons.add));
+    final stepper = find.descendant(
+      of: find.byType(PaymentQuantityStepper),
+      matching: find.byIcon(Icons.add),
+    );
+    await tester.tap(plus);
+    await tester.pumpAndSettle();
+    expect(find.text('99 item'), findsOneWidget);
+    for (final target in [tile, plus, stepper]) {
+      await tester.tap(target, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.text('99 item'), findsOneWidget);
+    }
+    await tester.tap(find.byTooltip('Kurangi Es Kopi Susu'));
+    await tester.pumpAndSettle();
+    expect(find.text('98 item'), findsOneWidget);
+    await tester.tap(stepper);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-kopi-tubruk')));
+    await tester.pumpAndSettle();
+    expect(find.text('100 item'), findsOneWidget);
+    expect(find.text('Rp1.792.000'), findsWidgets);
+  });
+
+  testWidgets('cash above the limit shows how to correct it before saving', (
+    tester,
+  ) async {
+    final services = await _launch(tester, const Size(390, 844));
+    for (final key in ['add-es-kopi-susu', 'open-cart', 'pay-cash']) {
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+    final field = find.byType(TextField);
+    await tester.enterText(field, '100000001');
+    await tester.pumpAndSettle();
+    expect(find.text('Nominal maksimum Rp100.000.000.'), findsOneWidget);
+    expect(find.byKey(const Key('change')), findsNothing);
+    final save = find.byKey(const Key('save-sale'));
+    await tester.tap(save, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(await services.store.loadAll(), isEmpty);
+    await tester.enterText(field, '100000000');
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Struk CS-0001'), findsOneWidget);
+    expect((await services.store.loadAll()).single.cashTenderedIdr, 100000000);
+  });
+
   testWidgets('phone: offline cash sale, receipt, history, then sync', (
     tester,
   ) async {
