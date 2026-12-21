@@ -75,6 +75,23 @@ class _Server extends FakeSyncGateway {
   }
 }
 
+class _FaultyVault extends MemoryCapabilityVault {
+  String? unreadable;
+  String? undeletable;
+
+  @override
+  Future<String?> read(String visitId) async {
+    if (visitId == unreadable) throw StateError('read failed');
+    return super.read(visitId);
+  }
+
+  @override
+  Future<void> delete(String visitId) async {
+    if (visitId == undeletable) throw StateError('delete failed');
+    await super.delete(visitId);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -379,6 +396,40 @@ void main() {
     expect(register.saleById(next.id)!.syncState, SyncState.savedOnDevice);
     await close(register, db);
   });
+
+  for (final fault in ['read', 'delete']) {
+    test('reset survives old credential $fault failure and restart', () async {
+      final faulty = _FaultyVault();
+      vault = faulty;
+      var (register, db) = await launch();
+      addTearDown(() => close(register, db));
+      connection.value = true;
+      await settle(register);
+      connection.value = false;
+      final old = (await store(register).activeVisit())!;
+      final sale = await ringUp(register);
+      register.add('americano');
+      if (fault == 'read') {
+        faulty.unreadable = old.visitId;
+      } else {
+        faulty.undeletable = old.visitId;
+      }
+
+      expect(await register.resetDemo(), isTrue);
+      expect(register.saleById(sale.id), isNull);
+      expect(register.cartCount, 0);
+      await cloud(register).pendingRevoke;
+      if (fault == 'read') {
+        faulty.unreadable = null;
+        expect(await vault.read(old.visitId), isNull);
+      }
+      await close(register, db);
+      (register, db) = await launch();
+      expect(register.saleById(sale.id), isNull);
+      expect(await store(register).nextUploads(1), isEmpty);
+      expect((await ringUp(register)).receiptNumber, 'CS-0001');
+    });
+  }
 
   test('a reply that lands after a confirmed reset cannot touch the new '
       'visit; after a restart the old queue is still gone', () async {

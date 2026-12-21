@@ -6,8 +6,64 @@ import '../services/fake_services.dart';
 import '../services/local_store.dart';
 
 /// Controls a reviewer uses to stage the offline story.
-class DemoScreen extends StatelessWidget {
+class DemoScreen extends StatefulWidget {
   const DemoScreen({super.key});
+
+  @override
+  State<DemoScreen> createState() => _DemoScreenState();
+}
+
+class _DemoScreenState extends State<DemoScreen> {
+  Future<void> _confirmReset(RegisterController register) async {
+    final recorded = register.sales.where((s) => !s.isExample).length;
+    final unsynced = register.pendingSales.length + register.refusedCount;
+    final failed = ValueNotifier(false);
+    try {
+      await showPaymentAsyncConfirmDialog(
+        context,
+        title: 'Reset demo?',
+        description: ValueListenableBuilder(
+          valueListenable: failed,
+          child: Text(
+            '$recorded penjualan yang tercatat di tablet ini dan pesanan '
+            'yang sedang berjalan akan dihapus permanen'
+            '${register.syncEnabled && unsynced > 0 ? ', termasuk $unsynced yang belum tersinkron dan tidak akan dikirim' : ''}. '
+            'Riwayat contoh dikembalikan.',
+          ),
+          builder: (context, showError, warning) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showError) ...[
+                const PaymentBanner(
+                  tone: StatusTone.danger,
+                  title: 'Reset gagal. Penjualan di tablet ini tidak berubah.',
+                  announce: true,
+                ),
+                SizedBox(
+                  height: PaymentTheme.of(context).space(PaymentSpace.block),
+                ),
+              ],
+              warning!,
+            ],
+          ),
+        ),
+        confirmLabel: 'Hapus dan reset',
+        pendingLabel: 'Mereset demo…',
+        destructive: true,
+        onConfirm: () async {
+          failed.value = false;
+          final committed = await register.resetDemo();
+          if (!committed && mounted) {
+            setState(() {});
+            failed.value = true;
+          }
+          return committed;
+        },
+      );
+    } finally {
+      failed.dispose();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +97,16 @@ class DemoScreen extends StatelessWidget {
                               'Matikan untuk mencoba kasir offline; nyalakan untuk sinkron.',
                         ),
                       if (store is DriftSaleStore)
-                        _FailSaveSwitch(store: store),
+                        PaymentSwitch(
+                          key: const Key('fail-next-write'),
+                          value: store.failNextWrite,
+                          onChanged: (v) =>
+                              setState(() => store.failNextWrite = v),
+                          label: 'Gagalkan penyimpanan berikutnya',
+                          description:
+                              'Simpan atau reset berikutnya gagal di tengah jalan dan dibatalkan '
+                              'utuh: keranjang dan riwayat tetap seperti semula.',
+                        ),
                     ],
                   ),
                 ),
@@ -61,37 +126,7 @@ class DemoScreen extends StatelessWidget {
                         label: 'Reset demo',
                         variant: PaymentButtonVariant.destructive,
                         key: const Key('reset-demo'),
-                        onPressed: () async {
-                          final recorded = register.sales
-                              .where((s) => !s.isExample)
-                              .length;
-                          final unsynced =
-                              register.pendingSales.length +
-                              register.refusedCount;
-                          final ok = await showPaymentConfirmDialog(
-                            context,
-                            title: 'Reset demo?',
-                            message:
-                                '$recorded penjualan yang tercatat di tablet '
-                                'ini dan pesanan yang sedang berjalan akan '
-                                'dihapus permanen'
-                                '${register.syncEnabled && unsynced > 0 ? ', termasuk $unsynced yang belum tersinkron dan tidak akan dikirim' : ''}. '
-                                'Riwayat contoh dikembalikan.',
-                            confirmLabel: 'Hapus dan reset',
-                            destructive: true,
-                          );
-                          if (!ok || !context.mounted) return;
-                          if (!await register.resetDemo() && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Reset gagal. Penjualan di tablet ini '
-                                  'tidak berubah.',
-                                ),
-                              ),
-                            );
-                          }
-                        },
+                        onPressed: () => _confirmReset(register),
                       ),
                     ],
                   ),
@@ -103,26 +138,4 @@ class DemoScreen extends StatelessWidget {
       ],
     );
   }
-}
-
-class _FailSaveSwitch extends StatefulWidget {
-  const _FailSaveSwitch({required this.store});
-
-  final DriftSaleStore store;
-
-  @override
-  State<_FailSaveSwitch> createState() => _FailSaveSwitchState();
-}
-
-class _FailSaveSwitchState extends State<_FailSaveSwitch> {
-  @override
-  Widget build(BuildContext context) => PaymentSwitch(
-    key: const Key('fail-next-write'),
-    value: widget.store.failNextWrite,
-    onChanged: (v) => setState(() => widget.store.failNextWrite = v),
-    label: 'Gagalkan penyimpanan berikutnya',
-    description:
-        'Simpan atau reset berikutnya gagal di tengah jalan dan dibatalkan '
-        'utuh: keranjang dan riwayat tetap seperti semula.',
-  );
 }
