@@ -160,7 +160,9 @@ class _Catalog extends StatelessWidget {
                       quantity: register.quantityOf(item.id),
                       layout: layout,
                       mediaAspectRatio: mediaAspectRatio,
-                      onPressed: () => register.add(item.id),
+                      onPressed: register.quantityOf(item.id) >= maxLineQuantity
+                          ? null
+                          : () => register.add(item.id),
                       onAdd: () => register.add(item.id),
                     ),
                 ]),

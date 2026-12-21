@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:rakit_ui/rakit_ui.dart';
 
+import '../domain/models.dart';
 import '../register/register_controller.dart';
 import 'receipt_screen.dart';
 import 'theme.dart';
@@ -25,7 +26,8 @@ class CheckoutScreen extends StatefulWidget {
 }
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
-  int? cash;
+  AmountParseResult tendered = const AmountParseResult.issue(AmountIssue.empty);
+  int? get cash => tendered.money?.minorUnits;
 
   /// Bumped when a quick amount is chosen, so the field shows it.
   int fieldGeneration = 0;
@@ -49,7 +51,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       });
 
   void pick(int amount) => setState(() {
-    cash = amount;
+    tendered = AmountParseResult.value(Money.idr(amount));
     fieldGeneration++;
   });
 
@@ -76,8 +78,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final type = PaymentType.of(context);
     final total = register.cartTotalIdr;
     final short = cash != null && cash! < total;
+    final overLimit = tendered.issue == AmountIssue.aboveMaximum;
     final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
-    if (short && keyboardUp) {
+    if ((short || overLimit) && keyboardUp) {
       _reveal(_belowField);
     }
     final options = [
@@ -128,6 +131,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 key: ValueKey('cash-field-$fieldGeneration'),
                 label: 'Nominal lain',
                 currency: 'IDR',
+                maximum: const Money.idr(maxAmountIdr),
                 initialText: fieldGeneration == 0 || cash == null
                     ? null
                     : const MoneyFormat(
@@ -136,9 +140,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 errorText: short
                     ? 'Uang kurang ${rupiah(total - cash!)}'
                     : null,
-                showErrors: short,
-                onChanged: (result) =>
-                    setState(() => cash = result.money?.minorUnits),
+                showErrors: short || overLimit,
+                onChanged: (result) => setState(() => tendered = result),
               ),
             ],
           ),

@@ -112,6 +112,7 @@ class RegisterController extends ChangeNotifier {
   int get cartCount => _cart.values.fold(0, (sum, q) => sum + q);
 
   void add(String itemId) {
+    if (quantityOf(itemId) >= maxLineQuantity) return;
     _cart[itemId] = quantityOf(itemId) + 1;
     _pendingSaleId = null;
     saveError = null;
@@ -138,12 +139,14 @@ class RegisterController extends ChangeNotifier {
   // Checkout
 
   /// Records a cash sale on the device. Returns the saved sale, or null when
-  /// the cart is empty, the cash is short or the local save failed; in every
+  /// the cart is empty, cash is out of range or the local save failed; in every
   /// null case the cart stays as it was.
   Future<Sale?> checkoutCash(int cashIdr) async {
     final lines = cartLines;
     final total = cartTotalIdr;
-    if (saving || lines.isEmpty || cashIdr < total) return null;
+    if (saving || lines.isEmpty || cashIdr < total || cashIdr > maxAmountIdr) {
+      return null;
+    }
     saving = true;
     saveError = null;
     notifyListeners();
