@@ -211,19 +211,36 @@ void main() {
         }
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        await tap(find.text('CS-0001'));
+        Future<void> openReceipt(String number, double delta) async {
+          final title = find.text(number);
+          await tester.scrollUntilVisible(
+            title,
+            delta,
+            scrollable: find
+                .ancestor(
+                  of: find.byType(PaymentRecordCard).first,
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(title);
+          await tester.pumpAndSettle();
+        }
+
+        await openReceipt('CS-0001', 200);
         expect(find.textContaining('tidak akan dikirim ulang'), findsOneWidget);
         if (waiting == 0) return;
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        await tap(find.text('CS-0002'));
+        await openReceipt('CS-0002', -200);
         expect(
           find.text('Server sudah menerima penjualan ini.'),
           findsOneWidget,
         );
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        await tap(find.text('CS-0003'));
+        await openReceipt('CS-0003', -200);
         if (!stopped) {
           expect(find.textContaining('dicoba lagi otomatis'), findsOneWidget);
           return;
