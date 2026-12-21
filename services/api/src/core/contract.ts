@@ -31,21 +31,37 @@ export const SaleLine = Schema.Struct({
   unitPriceIdr: Idr
 })
 
-export const CashSale = Schema.Struct({
+const receipt = {
   saleId: OpaqueId,
   receiptNumber: Schema.String.check(Schema.isPattern(/^[A-Z0-9][A-Z0-9-]{0,31}$/)),
   /** UTC ISO-8601 with up to microseconds, as Dart's `toUtc().toIso8601String()` writes. */
   createdAt: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/)),
   lines: Schema.Array(SaleLine).check(Schema.isMinLength(1), Schema.isMaxLength(limits.linesPerSale)),
-  totalIdr: Idr,
+  totalIdr: Idr
+}
+
+export const CashSale = Schema.Struct({
+  ...receipt,
   cashTenderedIdr: Idr,
   changeIdr: Idr
 })
 export type CashSale = typeof CashSale.Type
 
-export const SyncRequest = Schema.Struct({
+const ManualQrSale = Schema.Struct({
+  ...receipt,
+  method: Schema.Literal("qr"),
+  confirmation: Schema.Literal("cashier")
+})
+const Sale = Schema.Union([CashSale, ManualQrSale])
+export type Sale = typeof Sale.Type
+
+export const CashSyncRequest = Schema.Struct({
   visitId: OpaqueId,
   sales: Schema.Array(CashSale).check(Schema.isMinLength(1), Schema.isMaxLength(limits.salesPerBatch))
+})
+export const SyncRequest = Schema.Struct({
+  visitId: OpaqueId,
+  sales: Schema.Array(Sale).check(Schema.isMinLength(1), Schema.isMaxLength(limits.salesPerBatch))
 })
 export type SyncRequest = typeof SyncRequest.Type
 

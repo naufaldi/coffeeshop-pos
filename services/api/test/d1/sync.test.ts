@@ -24,6 +24,42 @@ const saleRows = (sandboxId: string) =>
 type SyncBody = { results: Array<{ status: string; replayed?: boolean; acceptedAt?: string }> }
 
 describe("local D1", () => {
+  it("records only attested QR sales alongside legacy cash without changing an accepted tender", async () => {
+    const { visit, sandboxId } = await attach()
+    const sync = (sales: unknown[], token = visit.capability) => exports.default.fetch(
+      new Request(`https://example.test/v1/sandboxes/${sandboxId}/sales:sync`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ visitId: visit.visitId, sales })
+      })
+    )
+    const cash = specSale()
+    const { cashTenderedIdr, changeIdr, ...base } = specSale({ receiptNumber: "CS-0002" })
+    const qr = { ...base, method: "qr", confirmation: "cashier" }
+    expect((await sync([qr], newVisit(Date.now()).capability)).status).toBe(401)
+    for (const invalid of [{ ...qr, confirmation: undefined }, { ...qr, confirmation: "provider" },
+      { ...qr, cashTenderedIdr, changeIdr }, { ...qr, method: "card" }]) {
+      expect((await sync([invalid])).status).toBe(400)
+    }
+    expect(await saleRows(sandboxId)).toEqual([])
+    await worker.sync(sandboxId, visit.capability, { visitId: visit.visitId, sales: [cash] })
+    const bad = { ...qr, saleId: specSale().saleId, totalIdr: 1 }
+    const first = await sync([cash, qr, bad])
+    expect((await first.json() as SyncBody).results).toMatchObject([
+      { status: "accepted", replayed: true }, { status: "accepted", replayed: false },
+      { status: "rejected", reason: "total_mismatch" }
+    ])
+    expect((await (await sync([qr])).json() as SyncBody).results[0]).toMatchObject({ status: "accepted", replayed: true })
+    const conflict = await sync([{ ...base, cashTenderedIdr, changeIdr }])
+    expect((await conflict.json() as SyncBody).results[0]).toMatchObject({ status: "conflict" })
+    const rows = await env.DB.prepare(`SELECT sale_id, method, cash_tendered_idr, change_idr FROM sale
+      WHERE sandbox_id = ? ORDER BY receipt_number`).bind(sandboxId).all()
+    expect(rows.results).toEqual([
+      { sale_id: cash.saleId, method: "cash", cash_tendered_idr: 50000, change_idr: 2000 },
+      { sale_id: qr.saleId, method: "qr_manual", cash_tendered_idr: null, change_idr: null }
+    ])
+  })
+
   it("bootstrap retries keep one sandbox row holding only the capability digest", async () => {
     const visit = newVisit(Date.now())
     const first = await (await worker.bootstrap(visit)).json()

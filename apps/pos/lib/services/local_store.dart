@@ -18,7 +18,7 @@ class Sales extends Table {
   IntColumn get receiptSeq => integer().unique()();
   TextColumn get receiptNumber => text().unique()();
   DateTimeColumn get createdAt => dateTime()();
-  IntColumn get cashTenderedIdr => integer()();
+  IntColumn get cashTenderedIdr => integer().nullable()();
   IntColumn get syncState => intEnum<SyncState>()();
 
   @override
@@ -82,7 +82,7 @@ class LocalDatabase extends _$LocalDatabase {
   LocalDatabase(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -92,6 +92,9 @@ class LocalDatabase extends _$LocalDatabase {
       if (from < 2) {
         await m.createTable(visits);
         await m.createTable(uploadQueue);
+      }
+      if (from < 3) {
+        await m.alterTable(TableMigration(sales));
       }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
@@ -180,7 +183,8 @@ class DriftSaleStore implements SaleStore {
     required String id,
     required DateTime createdAt,
     required List<SaleLine> lines,
-    required int cashTenderedIdr,
+    required int? cashTenderedIdr,
+    Tender tender = Tender.cash,
   }) => db.transaction(() async {
     if (await _find(id) case final committed?) return committed;
     final snapshot = List<SaleLine>.unmodifiable(lines);
@@ -193,7 +197,13 @@ class DriftSaleStore implements SaleStore {
       RangeError.checkValueInInterval(line.unitPriceIdr, 0, maxAmountIdr);
       total += line.totalIdr;
     }
-    RangeError.checkValueInInterval(cashTenderedIdr, total, maxAmountIdr);
+    RangeError.checkValueInInterval(total, 1, maxAmountIdr);
+    if ((tender == Tender.cash) != (cashTenderedIdr != null)) {
+      throw ArgumentError('Tender does not match cash amount');
+    }
+    if (cashTenderedIdr != null) {
+      RangeError.checkValueInInterval(cashTenderedIdr, total, maxAmountIdr);
+    }
     final maxSeq = db.sales.receiptSeq.max();
     final last = await (db.selectOnly(
       db.sales,
@@ -220,7 +230,7 @@ class DriftSaleStore implements SaleStore {
             receiptSeq: seq,
             receiptNumber: sale.receiptNumber,
             createdAt: at,
-            cashTenderedIdr: cashTenderedIdr,
+            cashTenderedIdr: Value(cashTenderedIdr),
             syncState: SyncState.savedOnDevice,
           ),
         );
@@ -341,7 +351,7 @@ class DriftSaleStore implements SaleStore {
   });
 }
 
-/// The sale as the Worker's `cash-sales:sync` expects it.
+/// The sale as the Worker's `sales:sync` expects it.
 Map<String, Object> salePayload(Sale sale, DateTime createdAtUtc) => {
   'saleId': sale.id,
   'receiptNumber': sale.receiptNumber,
@@ -356,6 +366,11 @@ Map<String, Object> salePayload(Sale sale, DateTime createdAtUtc) => {
       },
   ],
   'totalIdr': sale.totalIdr,
-  'cashTenderedIdr': sale.cashTenderedIdr,
-  'changeIdr': sale.changeIdr,
+  if (sale.cashTenderedIdr case final cash?) ...{
+    'cashTenderedIdr': cash,
+    'changeIdr': sale.changeIdr!,
+  } else ...{
+    'method': 'qr',
+    'confirmation': 'cashier',
+  },
 };

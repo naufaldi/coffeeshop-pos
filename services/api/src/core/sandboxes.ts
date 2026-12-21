@@ -3,7 +3,7 @@ import { catalog } from "./catalog.ts"
 import {
   bootstrapWindow,
   type BootstrapRequest,
-  type CashSale,
+  type Sale,
   Expired,
   InvalidRequest,
   Mismatch,
@@ -106,7 +106,7 @@ export const revoke = Effect.fn("revoke")(function*(sandboxId: string, capabilit
 const sum = (values: ReadonlyArray<number>) => values.reduce((total, value) => total + value, 0)
 
 /** Re-checks a sale against the fixture with integer rupiah. */
-const checkSale = (sale: CashSale): SaleRejection | undefined => {
+const checkSale = (sale: Sale): SaleRejection | undefined => {
   for (const line of sale.lines) {
     const item = catalog.items.get(line.itemId)
     if (item === undefined) return "unknown_item"
@@ -114,24 +114,24 @@ const checkSale = (sale: CashSale): SaleRejection | undefined => {
   }
   if (Number.isNaN(Date.parse(sale.createdAt))) return "invalid_timestamp"
   if (sum(sale.lines.map((line) => line.quantity * line.unitPriceIdr)) !== sale.totalIdr) return "total_mismatch"
+  if ("method" in sale) return undefined
   if (sale.cashTenderedIdr < sale.totalIdr) return "insufficient_cash"
   if (sale.cashTenderedIdr - sale.totalIdr !== sale.changeIdr) return "change_mismatch"
   return undefined
 }
 
 /** Canonical content of a sale. Equal digests mean an exact replay. */
-const canonical = (sale: CashSale) =>
+const canonical = (sale: Sale) =>
   JSON.stringify([
     sale.saleId,
     sale.receiptNumber,
     sale.createdAt,
     sale.lines.map((line) => [line.itemId, line.name, line.quantity, line.unitPriceIdr]),
     sale.totalIdr,
-    sale.cashTenderedIdr,
-    sale.changeIdr
+    ...("method" in sale ? [sale.method, sale.confirmation] : [sale.cashTenderedIdr, sale.changeIdr])
   ])
 
-export const syncCashSales = Effect.fn("syncCashSales")(function*(
+export const syncSales = Effect.fn("syncSales")(function*(
   sandboxId: string,
   capability: string,
   request: SyncRequest
@@ -160,8 +160,9 @@ export const syncCashSales = Effect.fn("syncCashSales")(function*(
       createdAt: sale.createdAt,
       linesJson: JSON.stringify(sale.lines),
       totalIdr: sale.totalIdr,
-      cashTenderedIdr: sale.cashTenderedIdr,
-      changeIdr: sale.changeIdr
+      ...("method" in sale
+        ? { cashTenderedIdr: null, changeIdr: null }
+        : { cashTenderedIdr: sale.cashTenderedIdr, changeIdr: sale.changeIdr })
     })
   }
 

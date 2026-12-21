@@ -20,6 +20,7 @@ dependencies:
   http: 1.6.0
   flutter_secure_storage: 11.2.0
   connectivity_plus: 7.3.2
+  qr_flutter: 4.1.0
 
 dev_dependencies:
   build_runner: 2.15.1
@@ -35,6 +36,7 @@ flutter:
   # A byte-identical copy of fixtures/catalog.v1.json (parity test).
   assets:
     - assets/catalog.v1.json
+    - assets/qr/
   # Plus Jakarta Sans (OFL, assets/fonts/OFL.txt). Static weights, because
   # Flutter does not map FontWeight onto a variable font's wght axis.
   fonts:

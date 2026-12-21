@@ -48,7 +48,7 @@ class ReceiptScreen extends StatelessWidget {
             ),
         ],
         total: Money.idr(sale.totalIdr),
-        methodLabel: 'Tunai',
+        methodLabel: sale.methodLabel,
       ),
       // The sync status beside or above the receipt says where it stands;
       // the kit's "payment succeeded" band would repeat it.
@@ -74,22 +74,30 @@ class ReceiptScreen extends StatelessWidget {
           ),
         ],
         SizedBox(height: gutter),
-        PaymentPropertyList(
-          items: [
-            PaymentPropertyListItem(
-              label: 'Uang diterima',
-              value: AmountText(Money.idr(sale.cashTenderedIdr)),
-            ),
-            PaymentPropertyListItem(
-              label: 'Kembalian',
-              emphasis: true,
-              value: AmountText(
-                Money.idr(sale.changeIdr),
-                variant: AmountTextVariant.large,
+        if (sale.cashTenderedIdr case final cash?)
+          PaymentPropertyList(
+            items: [
+              PaymentPropertyListItem(
+                label: 'Uang diterima',
+                value: AmountText(Money.idr(cash)),
               ),
-            ),
-          ],
-        ),
+              PaymentPropertyListItem(
+                label: 'Kembalian',
+                emphasis: true,
+                value: AmountText(
+                  Money.idr(sale.changeIdr!),
+                  variant: AmountTextVariant.large,
+                ),
+              ),
+            ],
+          )
+        else
+          PaymentBanner(
+            tone: StatusTone.neutral,
+            icon: Icons.qr_code,
+            title: 'Dicatat oleh kasir',
+            message: 'Aplikasi tidak memverifikasi pembayaran QR.',
+          ),
       ],
     );
     return Scaffold(

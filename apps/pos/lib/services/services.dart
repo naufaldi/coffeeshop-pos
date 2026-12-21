@@ -28,7 +28,8 @@ abstract interface class SaleStore {
     required String id,
     required DateTime createdAt,
     required List<SaleLine> lines,
-    required int cashTenderedIdr,
+    required int? cashTenderedIdr,
+    Tender tender = Tender.cash,
   });
 
   Future<void> updateSyncState(String saleId, SyncState state);

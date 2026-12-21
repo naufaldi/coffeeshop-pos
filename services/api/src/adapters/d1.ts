@@ -94,8 +94,8 @@ export const d1Store = (db: D1Database) =>
       // or expiry between authentication and this batch stores nothing.
       const insert = db.prepare(
         `INSERT INTO sale (sandbox_id, sale_id, payload_digest, receipt_number, created_at, lines_json,
-                           total_idr, cash_tendered_idr, change_idr, ack_id, accepted_at)
-         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11
+                           total_idr, cash_tendered_idr, change_idr, ack_id, accepted_at, method)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?14
          WHERE EXISTS (
            SELECT 1 FROM sandbox
            WHERE sandbox_id = ?1 AND capability_digest = ?12 AND visit_id = ?13
@@ -120,7 +120,8 @@ export const d1Store = (db: D1Database) =>
               input.ackId,
               input.now,
               input.capabilityDigest,
-              input.visitId
+              input.visitId,
+              sale.cashTenderedIdr === null ? "qr_manual" : "cash"
             )
           ),
           db.prepare(`SELECT ${sandboxColumns} FROM sandbox WHERE sandbox_id = ?`).bind(input.sandboxId),

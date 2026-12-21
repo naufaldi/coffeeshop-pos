@@ -49,7 +49,7 @@ class HistoryScreen extends StatelessWidget {
       title: Text(sale.receiptNumber),
       leading: const Icon(Icons.receipt_long_outlined),
       metadata: Text(
-        '${l10n.formatDateTime(sale.createdAt)} · ${sale.itemCount} item · Tunai',
+        '${l10n.formatDateTime(sale.createdAt)} · ${sale.itemCount} item · ${sale.methodLabel}',
       ),
       trailing: AmountText(
         Money.idr(sale.totalIdr),

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:rakit_ui/rakit_ui.dart';
 
 import '../domain/models.dart';
@@ -17,7 +19,7 @@ class CheckoutRoute extends MaterialPageRoute<void> {
       register.saving ? RoutePopDisposition.doNotPop : super.popDisposition;
 }
 
-/// Cash tender: amount received, change, then a local save.
+/// A sale is saved only after cash entry or an explicit cashier check.
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
 
@@ -26,6 +28,24 @@ class CheckoutScreen extends StatefulWidget {
 }
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
+  bool qr = false;
+  bool checked = false;
+  late final shopCode = _loadCode();
+
+  Future<(QrCode, bool)?> _loadCode() async {
+    try {
+      final payload = (await rootBundle.loadString(
+        'assets/qr/shop.txt',
+        cache: false,
+      )).trim();
+      if (payload.isEmpty) return null;
+      final code = QrValidator.validate(data: payload).qrCode;
+      return code == null ? null : (code, payload == 'COFFEESHOP-DEMO');
+    } catch (_) {
+      return null;
+    }
+  }
+
   AmountParseResult tendered = const AmountParseResult.issue(AmountIssue.empty);
   int? get cash => tendered.money?.minorUnits;
 
@@ -57,7 +77,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Future<void> save(RegisterController register) async {
     if (ModalRoute.isCurrentOf(context) != true) return;
-    final sale = await register.checkoutCash(cash!);
+    if (qr && !checked) return;
+    final sale = await (qr
+        ? register.confirmQr()
+        : register.checkoutCash(cash!));
     if (!mounted) return;
     if (sale == null) {
       if (register.saveError != null) _reveal(_saveError);
@@ -112,63 +135,131 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PaymentFormFieldGroup(
-            legend: 'Uang diterima',
-            disabled: register.saving,
-            children: [
-              PaymentAmountChoice(
-                key: const Key('cash-amounts'),
-                options: options,
-                selected: picked,
-                cellKey: (option) => Key(
-                  'cash-${option.label == null ? option.amount.minorUnits : 'exact'}',
-                ),
-                onSelected: register.saving
-                    ? null
-                    : (option) => pick(option.amount.minorUnits),
-              ),
-              PaymentCurrencyField(
-                key: ValueKey('cash-field-$fieldGeneration'),
-                label: 'Nominal lain',
-                currency: 'IDR',
-                maximum: const Money.idr(maxAmountIdr),
-                initialText: fieldGeneration == 0 || cash == null
-                    ? null
-                    : const MoneyFormat(
-                        'id',
-                      ).format(Money.idr(cash!), withSymbol: false),
-                errorText: short
-                    ? 'Uang kurang ${rupiah(total - cash!)}'
-                    : null,
-                showErrors: short || overLimit,
-                onChanged: (result) => setState(() => tendered = result),
-              ),
+          PaymentTabs(
+            fitted: true,
+            tabs: const [
+              PaymentTab(label: 'Tunai'),
+              PaymentTab(label: 'QR'),
             ],
+            selectedIndex: qr ? 1 : 0,
+            onSelected: (index) {
+              if (register.saving || qr == (index == 1)) return;
+              FocusScope.of(context).unfocus();
+              setState(() {
+                qr = index == 1;
+                checked = false;
+                tendered = const AmountParseResult.issue(AmountIssue.empty);
+                fieldGeneration = 0;
+              });
+            },
           ),
-          SizedBox(key: _belowField, height: theme.space(PaymentSpace.group)),
-          // The change appears once the cash covers the bill.
-          PaymentMotion.of(context).fullWidthSwap(
-            cash != null && !short
-                ? PaymentPropertyList(
-                    key: const ValueKey('change-rows'),
-                    items: [
-                      PaymentPropertyListItem(
-                        label: 'Uang diterima',
-                        value: AmountText(Money.idr(cash!)),
-                      ),
-                      PaymentPropertyListItem(
-                        label: 'Kembalian',
-                        emphasis: true,
-                        value: AmountText(
-                          Money.idr(cash! - total),
-                          key: const Key('change'),
-                          variant: AmountTextVariant.large,
+          SizedBox(height: theme.space(PaymentSpace.group)),
+          if (qr)
+            FutureBuilder(
+              future: shopCode,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: PaymentSpinner());
+                }
+                final code = snapshot.data;
+                if (code == null) {
+                  return PaymentBanner(
+                    tone: StatusTone.warning,
+                    icon: Icons.qr_code,
+                    title: 'QR toko belum tersedia',
+                    message: 'Pilih Tunai untuk melanjutkan.',
+                  );
+                }
+                return Column(
+                  children: [
+                    Text(
+                      code.$2 ? 'Contoh • Bukan untuk pembayaran' : 'QR toko',
+                      style: type.bodyFor(context),
+                      textAlign: TextAlign.center,
+                    ),
+                    SizedBox(height: theme.space(PaymentSpace.related)),
+                    QrImageView.withQr(
+                      qr: code.$1,
+                      size: 204,
+                      backgroundColor: Colors.white,
+                      padding: const EdgeInsets.all(26),
+                      semanticsLabel: code.$2 ? 'QR contoh' : 'QR toko',
+                    ),
+                    SizedBox(height: theme.space(PaymentSpace.group)),
+                    PaymentCheckbox(
+                      key: const Key('qr-checked'),
+                      value: checked,
+                      onChanged: register.saving
+                          ? null
+                          : (value) => setState(() => checked = value),
+                      label:
+                          'Saya sudah mengecek ${rupiah(total)} masuk ke rekening toko',
+                      description:
+                          'Periksa mutasi rekening. Aplikasi ini tidak memverifikasi pembayaran.',
+                    ),
+                  ],
+                );
+              },
+            )
+          else ...[
+            PaymentFormFieldGroup(
+              legend: 'Uang diterima',
+              disabled: register.saving,
+              children: [
+                PaymentAmountChoice(
+                  key: const Key('cash-amounts'),
+                  options: options,
+                  selected: picked,
+                  cellKey: (option) => Key(
+                    'cash-${option.label == null ? option.amount.minorUnits : 'exact'}',
+                  ),
+                  onSelected: register.saving
+                      ? null
+                      : (option) => pick(option.amount.minorUnits),
+                ),
+                PaymentCurrencyField(
+                  key: ValueKey('cash-field-$fieldGeneration'),
+                  label: 'Nominal lain',
+                  currency: 'IDR',
+                  maximum: const Money.idr(maxAmountIdr),
+                  initialText: fieldGeneration == 0 || cash == null
+                      ? null
+                      : const MoneyFormat(
+                          'id',
+                        ).format(Money.idr(cash!), withSymbol: false),
+                  errorText: short
+                      ? 'Uang kurang ${rupiah(total - cash!)}'
+                      : null,
+                  showErrors: short || overLimit,
+                  onChanged: (result) => setState(() => tendered = result),
+                ),
+              ],
+            ),
+            SizedBox(key: _belowField, height: theme.space(PaymentSpace.group)),
+            // The change appears once the cash covers the bill.
+            PaymentMotion.of(context).fullWidthSwap(
+              cash != null && !short
+                  ? PaymentPropertyList(
+                      key: const ValueKey('change-rows'),
+                      items: [
+                        PaymentPropertyListItem(
+                          label: 'Uang diterima',
+                          value: AmountText(Money.idr(cash!)),
                         ),
-                      ),
-                    ],
-                  )
-                : const SizedBox(key: ValueKey('no-change'), width: 0),
-          ),
+                        PaymentPropertyListItem(
+                          label: 'Kembalian',
+                          emphasis: true,
+                          value: AmountText(
+                            Money.idr(cash! - total),
+                            key: const Key('change'),
+                            variant: AmountTextVariant.large,
+                          ),
+                        ),
+                      ],
+                    )
+                  : const SizedBox(key: ValueKey('no-change'), width: 0),
+            ),
+          ],
           if (register.saveError != null) ...[
             SizedBox(height: theme.space(PaymentSpace.block)),
             PaymentBanner(
@@ -181,7 +272,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
           ],
           SizedBox(height: theme.space(PaymentSpace.group)),
-          Text(saleStorageMessage(register), style: type.caption),
+          if (!qr) Text(saleStorageMessage(register), style: type.caption),
         ],
       ),
     );
@@ -193,7 +284,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         leading: register.saving
             ? ExcludeSemantics(child: BackButton(color: theme.disabled))
             : null,
-        title: Text(register.saving ? 'Menyimpan…' : 'Bayar tunai'),
+        title: Text(
+          register.saving
+              ? 'Menyimpan…'
+              : qr
+              ? 'Bayar QR'
+              : 'Bayar tunai',
+        ),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -250,7 +347,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 busyLabel: 'Menyimpan penjualan',
                 size: tablet ? PaymentSize.large : PaymentSize.medium,
                 onPressed:
-                    cash == null || short || total == 0 || register.saving
+                    (qr ? !checked : cash == null || short) ||
+                        total == 0 ||
+                        register.saving
                     ? null
                     : () => save(register),
               ),

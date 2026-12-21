@@ -1,6 +1,6 @@
 # Coffeeshop POS API
 
-Local test API for guest visits (#5) and retry-safe cash uploads (#6). The tablet stays the source of truth for checkout and history; this service keeps one private, off-device copy per visit and sale. It is not deployed anywhere.
+Local Effect and TypeScript API for guest visits and retry-safe cash and manual QR uploads. The register owns checkout and history. This service keeps one copy per visit and sale. It does not process payments or verify transfers.
 
 ## Run it
 
@@ -31,7 +31,9 @@ Every request carries the visit's guest capability as `Authorization: Bearer <ca
 - A first-time `bootstrapId` must embed a time no older than 10 minutes and no more than 2 minutes ahead of the server; otherwise `410 bootstrap_expired`. Persist the ID before the first attempt and reuse it on every retry.
 - The sandbox expires 24 hours after it was created.
 
-### `POST /v1/sandboxes/{sandboxId}/cash-sales:sync` — upload a batch
+### `POST /v1/sandboxes/{sandboxId}/sales:sync` — upload a batch
+
+The legacy `cash-sales:sync` endpoint continues to accept cash only. On `sales:sync`, use the same cash shape or replace both cash fields with `"method": "qr", "confirmation": "cashier"` for a manual QR sale. Extra fields, mixed tenders and missing confirmation fail with `400 invalid_body`. See the [mixed batch and acknowledgement](../../docs/system-design.md#wire-examples).
 
 ```json
 {
@@ -49,7 +51,7 @@ Every request carries the visit's guest capability as `Authorization: Bearer <ca
 ```
 
 - Limits: 1–10 sales, 1–20 lines per sale, quantity 1–99, 32 KiB body. `receiptNumber` is uppercase letters, digits and `-`, up to 32 characters. `createdAt` is UTC ISO-8601 with up to six fractional digits.
-- The server checks each line's name and price against `fixtures/catalog.v1.json`, and checks `totalIdr`, `cashTenderedIdr ≥ totalIdr` and `changeIdr` with integer rupiah.
+- The server checks each line's name and price against `fixtures/catalog.v1.json`, and checks `totalIdr` in integer rupiah. For cash it also checks `cashTenderedIdr ≥ totalIdr` and `changeIdr`.
 - `200` returns one result per sale, in request order:
   - `{ saleId, status: "accepted", replayed, receiptNumber, totalIdr, acceptedAt }`. An exact replay returns the stored acknowledgement with `replayed: true`. Mark a sale synced only on this status, for the active `sandboxId` and `visitId`.
   - `{ saleId, status: "conflict" }`: different content is already stored under this sale ID. Nothing changed. Permanent.

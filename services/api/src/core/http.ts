@@ -2,13 +2,14 @@ import { Effect, Schema } from "effect"
 import {
   BootstrapRequest,
   Capability,
+  CashSyncRequest,
   InvalidRequest,
   limits,
   PayloadTooLarge,
   SyncRequest,
   Unauthorized
 } from "./contract.ts"
-import { bootstrap, revoke, syncCashSales } from "./sandboxes.ts"
+import { bootstrap, revoke, syncSales } from "./sandboxes.ts"
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -69,13 +70,13 @@ const decodeBody = <S extends Schema.Top & { readonly DecodingServices: never }>
       try: () => JSON.parse(text) as unknown,
       catch: () => new InvalidRequest({ code: "malformed_json", message: "Body is not JSON" })
     })
-    return yield* Schema.decodeUnknownEffect(schema)(value).pipe(
+    return yield* Schema.decodeUnknownEffect(schema)(value, { onExcessProperty: "error" }).pipe(
       Effect.mapError((error) => new InvalidRequest({ code: "invalid_body", message: error.message }))
     )
   })
 
 const sandboxPath = /^\/v1\/sandboxes\/([A-Za-z0-9-]{1,64})$/
-const syncPath = /^\/v1\/sandboxes\/([A-Za-z0-9-]{1,64})\/cash-sales:sync$/
+const syncPath = /^\/v1\/sandboxes\/([A-Za-z0-9-]{1,64})\/(?:cash-)?sales:sync$/
 
 const route = (request: Request) => {
   const { pathname } = new URL(request.url)
@@ -105,8 +106,9 @@ const route = (request: Request) => {
     if (method !== "POST") return Effect.succeed(problem(405, "method_not_allowed", { allow: "POST" }))
     return Effect.gen(function*() {
       const capability = yield* bearer(request)
-      const body = yield* decodeBody(SyncRequest, request, limits.syncBodyBytes)
-      return json(200, yield* syncCashSales(sync, capability, body))
+      const schema = pathname.endsWith("/cash-sales:sync") ? CashSyncRequest : SyncRequest
+      const body = yield* decodeBody(schema, request, limits.syncBodyBytes)
+      return json(200, yield* syncSales(sync, capability, body))
     })
   }
 

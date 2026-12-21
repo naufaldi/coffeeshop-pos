@@ -56,7 +56,7 @@ class _Proxy {
     out.add(body);
     final reply = await out.close();
     final replyBody = await reply.fold<List<int>>([], (a, b) => a..addAll(b));
-    final isSync = path.endsWith('cash-sales:sync');
+    final isSync = path.endsWith('sales:sync');
     if (isSync) {
       syncRequests++;
       await holdSync?.future;
@@ -146,6 +146,40 @@ void main() {
   }
 
   DriftSaleStore store(RegisterController r) => r.services.sync!.store;
+
+  test('mixed offline receipts survive restart and a lost ACK', () async {
+    var (r, db) = await launch();
+    final cash = await sell(r, ['es-kopi-susu'], 20000);
+    r.add('es-kopi-susu');
+    final qr = (await r.confirmQr())!;
+    final frozen = await store(r).nextUploads(10);
+    expect(frozen.map((u) => u.saleId), [cash.id, qr.id]);
+    final payload = jsonDecode(frozen.last.payload) as Map;
+    expect(payload['method'], 'qr');
+    expect(payload['confirmation'], 'cashier');
+    expect(payload.containsKey('changeIdr'), isFalse);
+    expect(payload.containsKey('cashTenderedIdr'), isFalse);
+    await close(r, db);
+    (r, db) = await launch();
+    expect(r.saleById(cash.id)!.changeIdr, 2000);
+    expect(r.saleById(qr.id)!.changeIdr, isNull);
+    proxy.dropNextSync = true;
+    connection.value = true;
+    await settle(r);
+    expect(await store(r).nextUploads(10), frozen);
+    await r.syncNow();
+    await settle(r);
+    expect(await store(r).nextUploads(10), isEmpty);
+    expect(proxy.syncRequests, 2);
+    for (final sale in [cash, qr]) {
+      expect(r.saleById(sale.id)!.syncState, SyncState.synced);
+    }
+    final visit = (await store(r).activeVisit())!;
+    stdout.writeln(
+      'LIVE mixed sandbox=${visit.sandboxId} cash=${cash.id} qr=${qr.id}',
+    );
+    await close(r, db);
+  }, skip: _api.isEmpty);
 
   test(
     'legacy invalid receipts do not strand a later sale after restart',
