@@ -18,7 +18,7 @@ Build with `--dart-define=SYNC_API_URL=http://10.0.2.2:8787/v1` to sync with the
 
 ## Run it on an Android emulator
 
-Requires Flutter 3.44.6 (Dart 3.12.2) and an Android emulator.
+Requires Flutter 3.44.6 (Dart 3.12.2) and an Android emulator. On Linux x86_64, `export PATH="$(../../tool/flutter-bootstrap.sh):$PATH"` installs the pinned SDK and runs `flutter pub get`; see [tool/README.md](../../tool/README.md).
 
 ```sh
 cd apps/pos
