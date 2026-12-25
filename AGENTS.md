@@ -12,7 +12,7 @@ Android builds, installs and emulator trials are slow, so plan device runs to do
 
 ## Waiting on builds and uploading evidence
 
-Remote Android builds cause most of the agent wait time in this repo, so block only where the next step needs a result.
+Remote Android builds are the largest single source of agent wait time in this repo, so block only where the next step needs a result.
 
 - After starting a remote Android build, wait on its completion signal (the operation wait or event your tooling offers) instead of polling its status. Do independent work first, such as local tests, analysis or the PR body. Check status by hand only when the completion signal fails or times out.
 - Run steps in sequence only when one consumes another's output: build, install, device trial, evidence capture. Run independent steps, such as local tests and a remote build, at the same time.
