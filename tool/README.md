@@ -23,11 +23,20 @@ The install happens in a fresh `.partial-*` directory and is renamed into place 
 
 Capy cloud medium VM (2 vCPU, 7 GiB), Dec 2026. Each run used a fresh clone of the repo and an empty `PUB_CACHE`; baseline and script runs alternated. "Normal setup" is what agents did before: download the archive, `tar -xJf`, first `flutter` run, `flutter pub get`.
 
+Four matched pairs, alternating normal setup and this script. The VM slowed between pairs 2 and 3 (xz extraction went from ~40 s to ~60 s for both arms), so compare within a pair:
+
+| Pair | Normal setup: total (download, extract, first run, pub get) | This script: total (SDK, pub get) | Difference |
+| --- | --- | --- | --- |
+| 1 | 80.9 s (9.6, 39.8, 0.9, 30.6) | 58.2 s | −22.7 s |
+| 2 | 67.2 s (9.8, 40.9, 0.1, 16.3) | 56.9 s | −10.3 s |
+| 3 | 103.1 s (9.5, 62.6, 0.2, 30.8) | 93.8 s (71.0, 22.9) | −9.3 s |
+| 4 | 89.7 s (8.4, 58.7, 0.3, 22.4) | 90.1 s (69.6, 20.5) | +0.4 s |
+
+A clean install is at best a modest gain (median about 10 s) and sometimes none. The repeat is where the cache pays off:
+
 | Case | Normal setup | This script |
 | --- | --- | --- |
-| Clean machine, run 1 | 80.9 s (download 9.6, extract 39.8, first run 0.9, pub get 30.6) | 58.2 s |
-| Clean machine, run 2 | 67.2 s (download 9.8, extract 40.9, first run 0.1, pub get 16.3) | 56.9 s |
-| Unchanged repeat, same machine | repeating the steps above: 67–81 s; `flutter pub get` alone: 0.6 s | 0.6–2.7 s |
+| Unchanged repeat, same machine | repeating the steps above: 67–103 s; `flutter pub get` alone, if you know where the SDK is: 0.6 s | 0.6–2.7 s (6 runs) |
 | `.dart_tool` deleted | — | 1.1 s |
 | Marker tampered (forces reinstall) | — | 54.5 s |
 | Killed after 15 s, then rerun | — | no orphaned processes; rerun 50.9 s |
@@ -36,7 +45,7 @@ The archive is one 1.47 GiB xz block, and single-threaded decompression alone ta
 
 ## Fresh machines
 
-A new cloud machine starts with an empty cache, so this script saves the clean-setup difference above (about 10–24 s) per thread, not the repeat. To carry the SDK and package cache across machines, a project Setup snapshot can run the same script, which is idempotent and cheap when nothing changed:
+A new cloud machine starts with an empty cache, so per thread this script saves at most the clean-setup difference above, not the repeat. To carry the SDK and package cache across machines, a project Setup snapshot can run the same script, which is idempotent and cheap when nothing changed:
 
 - `initialize`: `tool/flutter-bootstrap.sh`
 - `refresh`: `tool/flutter-bootstrap.sh`
