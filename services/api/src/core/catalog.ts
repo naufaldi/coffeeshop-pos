@@ -6,11 +6,13 @@ const PositiveIdr = Schema.Int.check(Schema.isGreaterThan(0))
 export const CatalogFixture = Schema.Struct({
   version: Schema.Int.check(Schema.isGreaterThan(0)),
   currency: Schema.Literal("IDR"),
-  items: Schema.Array(Schema.Struct({
-    id: Schema.NonEmptyString,
-    name: Schema.NonEmptyString,
-    priceIdr: PositiveIdr
-  })).check(Schema.isMinLength(1))
+  items: Schema.Array(
+    Schema.Struct({
+      id: Schema.NonEmptyString,
+      name: Schema.NonEmptyString,
+      priceIdr: PositiveIdr
+    })
+  ).check(Schema.isMinLength(1))
 })
 
 export interface Catalog {

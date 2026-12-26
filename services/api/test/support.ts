@@ -13,7 +13,11 @@ export const uuidV7 = (millis: number) => {
   return `${time.slice(0, 8)}-${time.slice(8)}-7${random.slice(0, 3)}-8${random.slice(3, 6)}-${random.slice(6, 18)}`
 }
 
-const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+const base64url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "")
 
 export const newCapability = () => base64url(crypto.getRandomValues(new Uint8Array(32)))
 export const newId = () => base64url(crypto.getRandomValues(new Uint8Array(16)))
@@ -63,10 +67,12 @@ export const client = (send: Send) => ({
       })
     ),
   revoke: (sandboxId: string, capability: string) =>
-    send(new Request(`${base}/sandboxes/${sandboxId}`, {
-      method: "DELETE",
-      headers: { authorization: `Bearer ${capability}` }
-    })),
+    send(
+      new Request(`${base}/sandboxes/${sandboxId}`, {
+        method: "DELETE",
+        headers: { authorization: `Bearer ${capability}` }
+      })
+    ),
   sync: (sandboxId: string, capability: string, body: unknown) =>
     send(
       new Request(`${base}/sandboxes/${sandboxId}/cash-sales:sync`, {
@@ -78,10 +84,7 @@ export const client = (send: Send) => ({
 })
 
 /** Runs the portable handler with the given store and throttle and a manual clock. */
-export const testHost = (
-  layers: Layer.Layer<Store | Throttle>,
-  start = Date.parse("2026-12-14T03:00:00Z")
-) => {
+export const testHost = (layers: Layer.Layer<Store | Throttle>, start = Date.parse("2026-12-14T03:00:00Z")) => {
   const { clock, layer } = WallClock.manual(start)
   const send: Send = (request) => Effect.runPromise(handle(request).pipe(Effect.provide(Layer.merge(layers, layer))))
   return { clock, send, api: client(send) }

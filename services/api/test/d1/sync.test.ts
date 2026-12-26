@@ -18,7 +18,8 @@ const attach = async () => {
 
 const saleRows = (sandboxId: string) =>
   env.DB.prepare("SELECT sale_id, total_idr, cash_tendered_idr, change_idr, accepted_at FROM sale WHERE sandbox_id = ?")
-    .bind(sandboxId).all<{ sale_id: string; total_idr: number; cash_tendered_idr: number; change_idr: number; accepted_at: number }>()
+    .bind(sandboxId)
+    .all<{ sale_id: string; total_idr: number; cash_tendered_idr: number; change_idr: number; accepted_at: number }>()
     .then((r) => r.results)
 
 type SyncBody = { results: Array<{ status: string; replayed?: boolean; acceptedAt?: string }> }
@@ -26,34 +27,45 @@ type SyncBody = { results: Array<{ status: string; replayed?: boolean; acceptedA
 describe("local D1", () => {
   it("records only attested QR sales alongside legacy cash without changing an accepted tender", async () => {
     const { visit, sandboxId } = await attach()
-    const sync = (sales: unknown[], token = visit.capability) => exports.default.fetch(
-      new Request(`https://example.test/v1/sandboxes/${sandboxId}/sales:sync`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ visitId: visit.visitId, sales })
-      })
-    )
+    const sync = (sales: unknown[], token = visit.capability) =>
+      exports.default.fetch(
+        new Request(`https://example.test/v1/sandboxes/${sandboxId}/sales:sync`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+          body: JSON.stringify({ visitId: visit.visitId, sales })
+        })
+      )
     const cash = specSale()
     const { cashTenderedIdr, changeIdr, ...base } = specSale({ receiptNumber: "CS-0002" })
     const qr = { ...base, method: "qr", confirmation: "cashier" }
     expect((await sync([qr], newVisit(Date.now()).capability)).status).toBe(401)
-    for (const invalid of [{ ...qr, confirmation: undefined }, { ...qr, confirmation: "provider" },
-      { ...qr, cashTenderedIdr, changeIdr }, { ...qr, method: "card" }]) {
+    for (const invalid of [
+      { ...qr, confirmation: undefined },
+      { ...qr, confirmation: "provider" },
+      { ...qr, cashTenderedIdr, changeIdr },
+      { ...qr, method: "card" }
+    ]) {
       expect((await sync([invalid])).status).toBe(400)
     }
     expect(await saleRows(sandboxId)).toEqual([])
     await worker.sync(sandboxId, visit.capability, { visitId: visit.visitId, sales: [cash] })
     const bad = { ...qr, saleId: specSale().saleId, totalIdr: 1 }
     const first = await sync([cash, qr, bad])
-    expect((await first.json() as SyncBody).results).toMatchObject([
-      { status: "accepted", replayed: true }, { status: "accepted", replayed: false },
+    expect(((await first.json()) as SyncBody).results).toMatchObject([
+      { status: "accepted", replayed: true },
+      { status: "accepted", replayed: false },
       { status: "rejected", reason: "total_mismatch" }
     ])
-    expect((await (await sync([qr])).json() as SyncBody).results[0]).toMatchObject({ status: "accepted", replayed: true })
+    expect(((await (await sync([qr])).json()) as SyncBody).results[0]).toMatchObject({
+      status: "accepted",
+      replayed: true
+    })
     const conflict = await sync([{ ...base, cashTenderedIdr, changeIdr }])
-    expect((await conflict.json() as SyncBody).results[0]).toMatchObject({ status: "conflict" })
+    expect(((await conflict.json()) as SyncBody).results[0]).toMatchObject({ status: "conflict" })
     const rows = await env.DB.prepare(`SELECT sale_id, method, cash_tendered_idr, change_idr FROM sale
-      WHERE sandbox_id = ? ORDER BY receipt_number`).bind(sandboxId).all()
+      WHERE sandbox_id = ? ORDER BY receipt_number`)
+      .bind(sandboxId)
+      .all()
     expect(rows.results).toEqual([
       { sale_id: cash.saleId, method: "cash", cash_tendered_idr: 50000, change_idr: 2000 },
       { sale_id: qr.saleId, method: "qr_manual", cash_tendered_idr: null, change_idr: null }
@@ -88,7 +100,12 @@ describe("local D1", () => {
     expect(results).toMatchObject([{ status: "accepted", replayed: true, totalIdr: 48000, receiptNumber: "CS-0001" }])
     expect(results[0]!.acceptedAt).toBe(new Date(committed[0]!.accepted_at).toISOString())
     expect(await saleRows(sandboxId)).toEqual(committed)
-    expect(committed[0]).toMatchObject({ sale_id: sale.saleId, total_idr: 48000, cash_tendered_idr: 50000, change_idr: 2000 })
+    expect(committed[0]).toMatchObject({
+      sale_id: sale.saleId,
+      total_idr: 48000,
+      cash_tendered_idr: 50000,
+      change_idr: 2000
+    })
   })
 
   it("concurrent identical uploads store one row and report one first acceptance", async () => {
@@ -119,7 +136,10 @@ describe("local D1", () => {
   it("another visit's credential is denied and writes nothing", async () => {
     const a = await attach()
     const b = await attach()
-    const response = await worker.sync(a.sandboxId, b.visit.capability, { visitId: a.visit.visitId, sales: [specSale()] })
+    const response = await worker.sync(a.sandboxId, b.visit.capability, {
+      visitId: a.visit.visitId,
+      sales: [specSale()]
+    })
     expect(response.status).toBe(401)
     expect((await worker.revoke(a.sandboxId, b.visit.capability)).status).toBe(401)
     expect(await saleRows(a.sandboxId)).toEqual([])
@@ -158,7 +178,8 @@ describe("local D1", () => {
     const revoked = await attach()
     await worker.revoke(revoked.sandboxId, revoked.visit.capability)
     const record = (id: string) =>
-      env.DB.prepare("SELECT capability_digest, visit_id, expires_at FROM sandbox WHERE sandbox_id = ?").bind(id)
+      env.DB.prepare("SELECT capability_digest, visit_id, expires_at FROM sandbox WHERE sandbox_id = ?")
+        .bind(id)
         .first<{ capability_digest: string; visit_id: string; expires_at: number }>()
     const liveRow = (await record(live.sandboxId))!
     const revokedRow = (await record(revoked.sandboxId))!
@@ -175,7 +196,7 @@ describe("local D1", () => {
     }
     const write = (sandboxId: string, capabilityDigest: string, visitId: string, now: number) =>
       Effect.runPromise(
-        Effect.gen(function*() {
+        Effect.gen(function* () {
           const store = yield* Store
           return yield* store.writeSales({ sandboxId, capabilityDigest, visitId, now, ackId: "ack", sales: [sale] })
         }).pipe(Effect.provide(d1Store(env.DB)))

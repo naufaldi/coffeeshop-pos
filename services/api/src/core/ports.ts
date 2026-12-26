@@ -11,9 +11,12 @@ export class Throttled extends Schema.TaggedError<Throttled>()("Throttled", {
 }) {}
 
 /** Wall-clock time in Unix milliseconds. Tests replace it to move time. */
-export class WallClock extends Context.Service<WallClock, {
-  readonly now: Effect.Effect<number>
-}>()("coffeeshop-api/core/ports/WallClock") {
+export class WallClock extends Context.Service<
+  WallClock,
+  {
+    readonly now: Effect.Effect<number>
+  }
+>()("coffeeshop-api/core/ports/WallClock") {
   static readonly system = Layer.succeed(WallClock, WallClock.of({ now: Effect.sync(() => Date.now()) }))
 
   /** A clock the caller moves by assigning `at`. */
@@ -24,9 +27,12 @@ export class WallClock extends Context.Service<WallClock, {
 }
 
 /** Request budget before any SQL. Rate limits and admission caps land in #7. */
-export class Throttle extends Context.Service<Throttle, {
-  readonly check: (key: string) => Effect.Effect<void, Throttled>
-}>()("coffeeshop-api/core/ports/Throttle") {
+export class Throttle extends Context.Service<
+  Throttle,
+  {
+    readonly check: (key: string) => Effect.Effect<void, Throttled>
+  }
+>()("coffeeshop-api/core/ports/Throttle") {
   static readonly unlimited = Layer.succeed(Throttle, Throttle.of({ check: () => Effect.void }))
 }
 
@@ -77,20 +83,30 @@ export interface WriteSales {
  * Sandbox and sale persistence. Each method is one atomic step, so the
  * in-memory and D1 adapters must give the same answers under races.
  */
-export class Store extends Context.Service<Store, {
-  readonly findSandboxByBootstrap: (bootstrapId: string) => Effect.Effect<SandboxRecord | undefined, Unavailable>
-  readonly getSandbox: (sandboxId: string) => Effect.Effect<SandboxRecord | undefined, Unavailable>
-  /** Inserts unless the bootstrap ID exists; returns the row now stored for it. */
-  readonly insertSandbox: (record: SandboxRecord) => Effect.Effect<SandboxRecord, Unavailable>
-  /** Sets `revokedAt` once when the digest matches. */
-  readonly revokeSandbox: (sandboxId: string, capabilityDigest: string, now: number) => Effect.Effect<void, Unavailable>
-  /**
-   * In one transaction: inserts each sale that is not stored yet, but only
-   * while the sandbox is owned by this capability and visit and is live at
-   * `now`; then reads back the sandbox and the stored copy of every sale ID.
-   */
-  readonly writeSales: (input: WriteSales) => Effect.Effect<{
-    readonly sandbox: SandboxRecord | undefined
-    readonly stored: ReadonlyArray<StoredSale>
-  }, Unavailable>
-}>()("coffeeshop-api/core/ports/Store") {}
+export class Store extends Context.Service<
+  Store,
+  {
+    readonly findSandboxByBootstrap: (bootstrapId: string) => Effect.Effect<SandboxRecord | undefined, Unavailable>
+    readonly getSandbox: (sandboxId: string) => Effect.Effect<SandboxRecord | undefined, Unavailable>
+    /** Inserts unless the bootstrap ID exists; returns the row now stored for it. */
+    readonly insertSandbox: (record: SandboxRecord) => Effect.Effect<SandboxRecord, Unavailable>
+    /** Sets `revokedAt` once when the digest matches. */
+    readonly revokeSandbox: (
+      sandboxId: string,
+      capabilityDigest: string,
+      now: number
+    ) => Effect.Effect<void, Unavailable>
+    /**
+     * In one transaction: inserts each sale that is not stored yet, but only
+     * while the sandbox is owned by this capability and visit and is live at
+     * `now`; then reads back the sandbox and the stored copy of every sale ID.
+     */
+    readonly writeSales: (input: WriteSales) => Effect.Effect<
+      {
+        readonly sandbox: SandboxRecord | undefined
+        readonly stored: ReadonlyArray<StoredSale>
+      },
+      Unavailable
+    >
+  }
+>()("coffeeshop-api/core/ports/Store") {}

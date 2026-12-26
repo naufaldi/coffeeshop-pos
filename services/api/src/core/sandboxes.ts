@@ -38,7 +38,7 @@ const requireLive = (record: SandboxRecord, now: number) => {
 }
 
 /** The sandbox this capability owns. An unknown ID and a wrong capability look the same. */
-const authenticate = Effect.fnUntraced(function*(sandboxId: string, capability: string) {
+const authenticate = Effect.fnUntraced(function* (sandboxId: string, capability: string) {
   const store = yield* Store
   const digest = yield* sha256Hex(capability)
   const record = yield* store.getSandbox(sandboxId)
@@ -49,7 +49,7 @@ const authenticate = Effect.fnUntraced(function*(sandboxId: string, capability: 
 /** UUIDv7 keeps its creation time in the first 48 bits. */
 const uuidV7Millis = (id: string) => Number.parseInt(id.replaceAll("-", "").slice(0, 12), 16)
 
-export const bootstrap = Effect.fn("bootstrap")(function*(request: BootstrapRequest, capability: string) {
+export const bootstrap = Effect.fn("bootstrap")(function* (request: BootstrapRequest, capability: string) {
   const store = yield* Store
   const now = yield* (yield* WallClock).now
   if (request.fixtureVersion !== catalog.version) {
@@ -97,7 +97,7 @@ export const bootstrap = Effect.fn("bootstrap")(function*(request: BootstrapRequ
 })
 
 /** Reset: revokes the sandbox. Repeating it, or revoking an expired one, also succeeds. */
-export const revoke = Effect.fn("revoke")(function*(sandboxId: string, capability: string) {
+export const revoke = Effect.fn("revoke")(function* (sandboxId: string, capability: string) {
   const record = yield* authenticate(sandboxId, capability)
   const now = yield* (yield* WallClock).now
   yield* (yield* Store).revokeSandbox(sandboxId, record.capabilityDigest, now)
@@ -131,7 +131,7 @@ const canonical = (sale: Sale) =>
     ...("method" in sale ? [sale.method, sale.confirmation] : [sale.cashTenderedIdr, sale.changeIdr])
   ])
 
-export const syncSales = Effect.fn("syncSales")(function*(
+export const syncSales = Effect.fn("syncSales")(function* (
   sandboxId: string,
   capability: string,
   request: SyncRequest
@@ -167,16 +167,17 @@ export const syncSales = Effect.fn("syncSales")(function*(
   }
 
   const ackId = crypto.randomUUID()
-  const written = valid.length === 0
-    ? { sandbox: record, stored: [] }
-    : yield* (yield* Store).writeSales({
-      sandboxId,
-      capabilityDigest: record.capabilityDigest,
-      visitId: record.visitId,
-      now,
-      ackId,
-      sales: valid
-    })
+  const written =
+    valid.length === 0
+      ? { sandbox: record, stored: [] }
+      : yield* (yield* Store).writeSales({
+          sandboxId,
+          capabilityDigest: record.capabilityDigest,
+          visitId: record.visitId,
+          now,
+          ackId,
+          sales: valid
+        })
   // The write was conditional on ownership and liveness in the same transaction;
   // a reset or expiry that raced this request wrote nothing and is reported here.
   if (written.sandbox === undefined || written.sandbox.capabilityDigest !== record.capabilityDigest) {

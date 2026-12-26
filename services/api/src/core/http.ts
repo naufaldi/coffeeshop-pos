@@ -22,14 +22,12 @@ const problem = (status: number, code: string, headers: Record<string, string> =
 
 const bearer = (request: Request) => {
   const match = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")
-  return match !== null && Schema.is(Capability)(match[1])
-    ? Effect.succeed(match[1])
-    : Effect.fail(new Unauthorized())
+  return match !== null && Schema.is(Capability)(match[1]) ? Effect.succeed(match[1]) : Effect.fail(new Unauthorized())
 }
 
 /** Reads at most `limitBytes` of the body; larger bodies fail before JSON parsing. */
 const readBody = (request: Request, limitBytes: number) =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const declared = Number(request.headers.get("content-length") ?? "0")
     if (declared > limitBytes) return yield* new PayloadTooLarge({ limitBytes })
     const text = yield* Effect.promise(async () => {
@@ -64,7 +62,7 @@ const decodeBody = <S extends Schema.Top & { readonly DecodingServices: never }>
   request: Request,
   limitBytes: number
 ) =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const text = yield* readBody(request, limitBytes)
     const value = yield* Effect.try({
       try: () => JSON.parse(text) as unknown,
@@ -84,7 +82,7 @@ const route = (request: Request) => {
 
   if (pathname === "/v1/sandboxes") {
     if (method !== "POST") return Effect.succeed(problem(405, "method_not_allowed", { allow: "POST" }))
-    return Effect.gen(function*() {
+    return Effect.gen(function* () {
       const capability = yield* bearer(request)
       const body = yield* decodeBody(BootstrapRequest, request, limits.bootstrapBodyBytes)
       const { created, sandbox } = yield* bootstrap(body, capability)
@@ -95,7 +93,7 @@ const route = (request: Request) => {
   const sandbox = sandboxPath.exec(pathname)?.[1]
   if (sandbox !== undefined) {
     if (method !== "DELETE") return Effect.succeed(problem(405, "method_not_allowed", { allow: "DELETE" }))
-    return Effect.gen(function*() {
+    return Effect.gen(function* () {
       yield* revoke(sandbox, yield* bearer(request))
       return new Response(null, { status: 204 })
     })
@@ -104,7 +102,7 @@ const route = (request: Request) => {
   const sync = syncPath.exec(pathname)?.[1]
   if (sync !== undefined) {
     if (method !== "POST") return Effect.succeed(problem(405, "method_not_allowed", { allow: "POST" }))
-    return Effect.gen(function*() {
+    return Effect.gen(function* () {
       const capability = yield* bearer(request)
       const schema = pathname.endsWith("/cash-sales:sync") ? CashSyncRequest : SyncRequest
       const body = yield* decodeBody(schema, request, limits.syncBodyBytes)
@@ -123,7 +121,8 @@ export const handle = (request: Request) =>
   route(request).pipe(
     Effect.catchTags({
       InvalidRequest: (error) => Effect.succeed(json(400, { error: error.code, message: error.message })),
-      PayloadTooLarge: (error) => Effect.succeed(json(413, { error: "payload_too_large", limitBytes: error.limitBytes })),
+      PayloadTooLarge: (error) =>
+        Effect.succeed(json(413, { error: "payload_too_large", limitBytes: error.limitBytes })),
       Unauthorized: () => Effect.succeed(problem(401, "unauthorized", { "www-authenticate": "Bearer" })),
       Mismatch: (error) => Effect.succeed(problem(409, error.code)),
       Expired: (error) => Effect.succeed(problem(410, error.code)),
@@ -134,5 +133,7 @@ export const handle = (request: Request) =>
           Effect.as(problem(503, "unavailable", { "retry-after": "5" }))
         )
     }),
-    Effect.catchCause((cause) => Effect.logError("unhandled defect", cause).pipe(Effect.as(problem(500, "internal_error"))))
+    Effect.catchCause((cause) =>
+      Effect.logError("unhandled defect", cause).pipe(Effect.as(problem(500, "internal_error")))
+    )
   )
