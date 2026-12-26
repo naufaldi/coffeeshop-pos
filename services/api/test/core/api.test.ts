@@ -21,8 +21,13 @@ const setup = () => {
   return { ...host, store, attach }
 }
 
-const syncOne = (api: ReturnType<typeof setup>["api"], sandboxId: string, capability: string, visitId: string, sale = specSale()) =>
-  api.sync(sandboxId, capability, { visitId, sales: [sale] })
+const syncOne = (
+  api: ReturnType<typeof setup>["api"],
+  sandboxId: string,
+  capability: string,
+  visitId: string,
+  sale = specSale()
+) => api.sync(sandboxId, capability, { visitId, sales: [sale] })
 
 describe("guest bootstrap", () => {
   it("retrying the same bootstrap returns the same sandbox and stores only the capability digest", async () => {
@@ -88,7 +93,7 @@ describe("guest bootstrap", () => {
     const visit = newVisit(clock.at)
     const wrongFixture = await api.bootstrap(visit, { fixtureVersion: 2 })
     expect(wrongFixture.status).toBe(400)
-    expect((await wrongFixture.json() as { error: string }).error).toBe("unsupported_fixture_version")
+    expect(((await wrongFixture.json()) as { error: string }).error).toBe("unsupported_fixture_version")
     expect((await api.bootstrap({ ...visit, capability: "short" })).status).toBe(401)
   })
 })
@@ -106,10 +111,12 @@ describe("guest authorization", () => {
       await syncOne(api, a.sandboxId, b.visit.capability, a.visit.visitId),
       await syncOne(api, a.sandboxId, newCapability(), a.visit.visitId),
       await syncOne(api, crypto.randomUUID(), a.visit.capability, a.visit.visitId),
-      await send(new Request(`http://api.test/v1/sandboxes/${a.sandboxId}/cash-sales:sync`, {
-        method: "POST",
-        body: JSON.stringify({ visitId: a.visit.visitId, sales: [specSale()] })
-      })),
+      await send(
+        new Request(`http://api.test/v1/sandboxes/${a.sandboxId}/cash-sales:sync`, {
+          method: "POST",
+          body: JSON.stringify({ visitId: a.visit.visitId, sales: [specSale()] })
+        })
+      ),
       await api.revoke(a.sandboxId, b.visit.capability),
       await syncOne(api, revoked.sandboxId, revoked.visit.capability, revoked.visit.visitId)
     ]
@@ -135,9 +142,11 @@ describe("guest authorization", () => {
   it("does not accept a guest capability on admin routes", async () => {
     const { send, attach } = setup()
     const { visit } = await attach()
-    const response = await send(new Request("http://api.test/v1/admin/sandboxes", {
-      headers: { authorization: `Bearer ${visit.capability}` }
-    }))
+    const response = await send(
+      new Request("http://api.test/v1/admin/sandboxes", {
+        headers: { authorization: `Bearer ${visit.capability}` }
+      })
+    )
     expect(response.status).toBe(404)
   })
 })
@@ -150,18 +159,24 @@ describe("cash-sale sync", () => {
 
     const first = await syncOne(api, sandboxId, visit.capability, visit.visitId, sale)
     expect(first.status).toBe(200)
-    const accepted = (await first.json()) as { sandboxId: string; visitId: string; results: Array<Record<string, unknown>> }
+    const accepted = (await first.json()) as {
+      sandboxId: string
+      visitId: string
+      results: Array<Record<string, unknown>>
+    }
     expect(accepted).toEqual({
       sandboxId,
       visitId: visit.visitId,
-      results: [{
-        saleId: sale.saleId,
-        status: "accepted",
-        replayed: false,
-        receiptNumber: "CS-0001",
-        totalIdr: 48000,
-        acceptedAt: new Date(clock.at).toISOString()
-      }]
+      results: [
+        {
+          saleId: sale.saleId,
+          status: "accepted",
+          replayed: false,
+          receiptNumber: "CS-0001",
+          totalIdr: 48000,
+          acceptedAt: new Date(clock.at).toISOString()
+        }
+      ]
     })
 
     clock.at += 60_000
@@ -179,7 +194,9 @@ describe("cash-sale sync", () => {
 
     const changed = specSale({ saleId: sale.saleId, cashTenderedIdr: 100000, changeIdr: 52000 })
     const response = await syncOne(api, sandboxId, visit.capability, visit.visitId, changed)
-    expect(((await response.json()) as { results: unknown }).results).toEqual([{ saleId: sale.saleId, status: "conflict" }])
+    expect(((await response.json()) as { results: unknown }).results).toEqual([
+      { saleId: sale.saleId, status: "conflict" }
+    ])
     expect([...store.sales.values()]).toEqual([original])
   })
 
@@ -231,13 +248,29 @@ describe("cash-sale sync", () => {
     const { visit, sandboxId } = await attach()
     const sync = (body: unknown) => api.sync(sandboxId, visit.capability, body)
     const line = { itemId: "kopi-tubruk", name: "Kopi Tubruk", quantity: 1, unitPriceIdr: 10000 }
-    const twentyLines = specSale({ lines: Array(20).fill(line), totalIdr: 200000, cashTenderedIdr: 200000, changeIdr: 0 })
+    const twentyLines = specSale({
+      lines: Array(20).fill(line),
+      totalIdr: 200000,
+      cashTenderedIdr: 200000,
+      changeIdr: 0
+    })
     const sale = specSale()
 
-    expect((await sync({ visitId: visit.visitId, sales: Array.from({ length: 10 }, () => specSale()) })).status).toBe(200)
-    expect((await sync({ visitId: visit.visitId, sales: Array.from({ length: 11 }, () => specSale()) })).status).toBe(400)
+    expect((await sync({ visitId: visit.visitId, sales: Array.from({ length: 10 }, () => specSale()) })).status).toBe(
+      200
+    )
+    expect((await sync({ visitId: visit.visitId, sales: Array.from({ length: 11 }, () => specSale()) })).status).toBe(
+      400
+    )
     expect((await sync({ visitId: visit.visitId, sales: [twentyLines] })).status).toBe(200)
-    expect((await sync({ visitId: visit.visitId, sales: [{ ...twentyLines, saleId: specSale().saleId, lines: [...twentyLines.lines, line] }] })).status).toBe(400)
+    expect(
+      (
+        await sync({
+          visitId: visit.visitId,
+          sales: [{ ...twentyLines, saleId: specSale().saleId, lines: [...twentyLines.lines, line] }]
+        })
+      ).status
+    ).toBe(400)
     const duplicate = await sync({ visitId: visit.visitId, sales: [sale, sale] })
     expect(await duplicate.json()).toMatchObject({ error: "duplicate_sale_id" })
 
@@ -264,10 +297,12 @@ describe("cash-sale sync", () => {
     expect(unavailable.status).toBe(503)
     expect(store.sales.size).toBe(0)
 
-    const throttled = testHost(Layer.merge(
-      store.layer,
-      Layer.succeed(Throttle, Throttle.of({ check: () => Effect.fail(new Throttled({ retryAfterSeconds: 30 })) }))
-    ))
+    const throttled = testHost(
+      Layer.merge(
+        store.layer,
+        Layer.succeed(Throttle, Throttle.of({ check: () => Effect.fail(new Throttled({ retryAfterSeconds: 30 })) }))
+      )
+    )
     const response = await syncOne(throttled.api, sandboxId, visit.capability, visit.visitId)
     expect(response.status).toBe(429)
     expect(response.headers.get("retry-after")).toBe("30")
@@ -294,7 +329,10 @@ describe("catalog fixture parity", () => {
       })
     )
     for (let i = 0; i < sales.length; i += 10) {
-      const response = await api.sync(sandboxId, visit.capability, { visitId: visit.visitId, sales: sales.slice(i, i + 10) })
+      const response = await api.sync(sandboxId, visit.capability, {
+        visitId: visit.visitId,
+        sales: sales.slice(i, i + 10)
+      })
       const { results } = (await response.json()) as { results: Array<{ status: string }> }
       expect(results.every((r) => r.status === "accepted")).toBe(true)
     }

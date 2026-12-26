@@ -21,46 +21,53 @@ export const memoryStore = () => {
 
   const byBootstrap = (bootstrapId: string) => [...sandboxes.values()].find((row) => row.bootstrapId === bootstrapId)
 
-  const layer = Layer.succeed(Store, Store.of({
-    findSandboxByBootstrap: (bootstrapId) => step(() => byBootstrap(bootstrapId)),
-    getSandbox: (sandboxId) => step(() => sandboxes.get(sandboxId)),
-    insertSandbox: (record) =>
-      step(() => {
-        const existing = byBootstrap(record.bootstrapId)
-        if (existing !== undefined) return existing
-        sandboxes.set(record.sandboxId, record)
-        return record
-      }),
-    revokeSandbox: (sandboxId, capabilityDigest, now) =>
-      step(() => {
-        const row = sandboxes.get(sandboxId)
-        if (row !== undefined && row.capabilityDigest === capabilityDigest && row.revokedAt === null) {
-          sandboxes.set(sandboxId, { ...row, revokedAt: now })
-        }
-      }),
-    writeSales: (input) =>
-      step(() => {
-        const sandbox = sandboxes.get(input.sandboxId)
-        const owned = sandbox !== undefined && sandbox.capabilityDigest === input.capabilityDigest &&
-          sandbox.visitId === input.visitId && sandbox.revokedAt === null && input.now < sandbox.expiresAt
-        const key = (saleId: string) => `${input.sandboxId}/${saleId}`
-        if (owned) {
-          for (const sale of input.sales) {
-            if (sales.has(key(sale.saleId))) continue
-            sales.set(key(sale.saleId), {
-              saleId: sale.saleId,
-              payloadDigest: sale.payloadDigest,
-              receiptNumber: sale.receiptNumber,
-              totalIdr: sale.totalIdr,
-              ackId: input.ackId,
-              acceptedAt: input.now
-            })
+  const layer = Layer.succeed(
+    Store,
+    Store.of({
+      findSandboxByBootstrap: (bootstrapId) => step(() => byBootstrap(bootstrapId)),
+      getSandbox: (sandboxId) => step(() => sandboxes.get(sandboxId)),
+      insertSandbox: (record) =>
+        step(() => {
+          const existing = byBootstrap(record.bootstrapId)
+          if (existing !== undefined) return existing
+          sandboxes.set(record.sandboxId, record)
+          return record
+        }),
+      revokeSandbox: (sandboxId, capabilityDigest, now) =>
+        step(() => {
+          const row = sandboxes.get(sandboxId)
+          if (row !== undefined && row.capabilityDigest === capabilityDigest && row.revokedAt === null) {
+            sandboxes.set(sandboxId, { ...row, revokedAt: now })
           }
-        }
-        const stored = input.sales.flatMap((sale) => sales.get(key(sale.saleId)) ?? [])
-        return { sandbox, stored }
-      })
-  }))
+        }),
+      writeSales: (input) =>
+        step(() => {
+          const sandbox = sandboxes.get(input.sandboxId)
+          const owned =
+            sandbox !== undefined &&
+            sandbox.capabilityDigest === input.capabilityDigest &&
+            sandbox.visitId === input.visitId &&
+            sandbox.revokedAt === null &&
+            input.now < sandbox.expiresAt
+          const key = (saleId: string) => `${input.sandboxId}/${saleId}`
+          if (owned) {
+            for (const sale of input.sales) {
+              if (sales.has(key(sale.saleId))) continue
+              sales.set(key(sale.saleId), {
+                saleId: sale.saleId,
+                payloadDigest: sale.payloadDigest,
+                receiptNumber: sale.receiptNumber,
+                totalIdr: sale.totalIdr,
+                ackId: input.ackId,
+                acceptedAt: input.now
+              })
+            }
+          }
+          const stored = input.sales.flatMap((sale) => sales.get(key(sale.saleId)) ?? [])
+          return { sandbox, stored }
+        })
+    })
+  )
 
   return { layer, sandboxes, sales, control }
 }

@@ -66,22 +66,17 @@ export const SyncRequest = Schema.Struct({
 export type SyncRequest = typeof SyncRequest.Type
 
 export type SaleRejection =
-  | "unknown_item"
-  | "price_mismatch"
-  | "total_mismatch"
-  | "insufficient_cash"
-  | "change_mismatch"
-  | "invalid_timestamp"
+  "unknown_item" | "price_mismatch" | "total_mismatch" | "insufficient_cash" | "change_mismatch" | "invalid_timestamp"
 
 export type SaleResult =
   | {
-    readonly saleId: string
-    readonly status: "accepted"
-    readonly replayed: boolean
-    readonly receiptNumber: string
-    readonly totalIdr: number
-    readonly acceptedAt: string
-  }
+      readonly saleId: string
+      readonly status: "accepted"
+      readonly replayed: boolean
+      readonly receiptNumber: string
+      readonly totalIdr: number
+      readonly acceptedAt: string
+    }
   | { readonly saleId: string; readonly status: "conflict" }
   | { readonly saleId: string; readonly status: "rejected"; readonly reason: SaleRejection }
 
