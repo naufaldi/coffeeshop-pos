@@ -1,0 +1,44 @@
+# Runs tool/check.sh, the same checks contributors run locally.
+# Read-only: no secrets, no write permissions, no pull_request_target.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pos:
+    name: POS app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned Flutter
+        run: tool/flutter-bootstrap.sh --sdk-only >> "$GITHUB_PATH"
+      - run: tool/check.sh pos
+
+  api:
+    name: API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: services/api/package.json
+          package-manager-cache: false
+      - name: Install pinned pnpm
+        run: npm install --global "$(node -p 'require("./services/api/package.json").packageManager')"
+      - run: tool/check.sh api
