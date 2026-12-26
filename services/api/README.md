@@ -18,6 +18,8 @@ pnpm test               # core suite (in-memory store, manual clock) and local-D
 pnpm deploy:dry-run     # bundles the Worker without deploying
 ```
 
+Before a pull request, run `tool/check.sh api` from the repository root. It runs `lint`, `typecheck`, `lint:effect` and `test`, and fails if the Effect diagnostics checked fewer files than the project has. See [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
 Core code in `src/core/` is plain Fetch `Request`/`Response` plus Effect services (`Store`, `Throttle`, `WallClock`). `src/worker.ts` only wires the D1 binding into them.
 
 ## Contract (`/v1`, JSON)

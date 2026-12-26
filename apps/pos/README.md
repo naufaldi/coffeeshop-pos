@@ -50,6 +50,8 @@ Rotate the emulator mid-order: the cart stays. Landscape phones get Rakit's rail
 
 ## Checks
 
+Before a pull request, run `tool/check.sh pos` from the repository root. It runs the format, analyze and test commands below, checks that the generated files match a fresh generation, and writes nothing. See [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
 After changing the tables in `lib/services/local_store.dart`, bump `schemaVersion`, then regenerate and export the schema:
 
 ```sh
