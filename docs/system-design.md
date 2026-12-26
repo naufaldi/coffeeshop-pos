@@ -149,4 +149,4 @@ Bootstrap: 1 KiB, first use within 10 minutes behind or 2 minutes ahead of serve
 
 From `services/api`, run `pnpm install --frozen-lockfile`, `pnpm db:migrate:local`, then `pnpm dev`. In `apps/pos`, run `flutter pub get` and `flutter run --dart-define=SYNC_API_URL=http://10.0.2.2:8787/v1` on an Android emulator. Omit the define for local-only use. Use the bundled non-payable example; [configuration](../apps/pos/README.md#manual-qr) needs no account or network.
 
-With the Worker running, `flutter test --dart-define=LIVE_SYNC_API=http://127.0.0.1:8787/v1` includes the file-backed restart and lost-reply journey. Use the [fault scripts](fault-scenarios.md) to compare IDs and amounts in D1. In `services/api`, run `pnpm typecheck`, `pnpm test` and `pnpm deploy:dry-run`. No deployment is required.
+With the Worker running, `flutter test --dart-define=LIVE_SYNC_API=http://127.0.0.1:8787/v1` includes the file-backed restart and lost-reply journey. Use the [fault scripts](fault-scenarios.md) to compare IDs and amounts in D1. In `services/api`, run `pnpm typecheck`, `pnpm lint:effect`, `pnpm test` and `pnpm deploy:dry-run`. No deployment is required.
