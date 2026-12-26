@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -64,9 +66,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final target = key.currentContext;
         if (target == null || !target.mounted) return;
-        Scrollable.ensureVisible(
-          target,
-          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        unawaited(
+          Scrollable.ensureVisible(
+            target,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          ),
         );
       });
 

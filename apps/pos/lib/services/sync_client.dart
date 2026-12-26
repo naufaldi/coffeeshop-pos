@@ -412,7 +412,7 @@ class DeviceConnectivity extends ValueNotifier<bool> implements Connectivity {
   DeviceConnectivity([plugin.Connectivity? source]) : super(false) {
     final connectivity = source ?? plugin.Connectivity();
     _subscription = connectivity.onConnectivityChanged.listen(_update);
-    connectivity.checkConnectivity().then(_update, onError: (_) {});
+    unawaited(connectivity.checkConnectivity().then(_update, onError: (_) {}));
   }
 
   late final StreamSubscription<List<plugin.ConnectivityResult>> _subscription;
@@ -422,7 +422,7 @@ class DeviceConnectivity extends ValueNotifier<bool> implements Connectivity {
 
   @override
   void dispose() {
-    _subscription.cancel();
+    unawaited(_subscription.cancel());
     super.dispose();
   }
 }
