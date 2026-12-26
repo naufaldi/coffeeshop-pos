@@ -12,6 +12,8 @@ pnpm db:migrate:local   # numbered SQL in migrations/ into local D1 (.wrangler/s
 pnpm dev                # Worker on http://localhost:8787; the Android emulator reaches it at http://10.0.2.2:8787
 pnpm typecheck
 pnpm lint:effect        # Effect diagnostics tsc does not report, such as an Effect that is never yielded
+pnpm lint               # Biome format and lint check; writes nothing
+pnpm lint:fix           # applies Biome formatting and safe lint fixes
 pnpm test               # core suite (in-memory store, manual clock) and local-D1 suite on a fresh database
 pnpm deploy:dry-run     # bundles the Worker without deploying
 ```
