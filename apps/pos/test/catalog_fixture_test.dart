@@ -26,4 +26,23 @@ void main() {
     expect([for (final s in examples) s.totalIdr], [35000, 24000, 36000]);
     expect([for (final s in examples) s.isExample], everyElement(isTrue));
   });
+
+  test('a malformed catalog is refused, so the register shows its load '
+      'failure instead of a partial menu', () {
+    expect(
+      () => CatalogFixture.parse(
+        '{"version": 1, "items": ["es-kopi-susu"], "exampleHistory": []}',
+      ),
+      throwsA(isA<Error>()),
+    );
+    final badLine = CatalogFixture.parse(
+      '{"version": 1, "items": [], "exampleHistory": [{"id": "x", '
+      '"receiptNumber": "CONTOH-01", "minutesAgo": 1, "lines": [3], '
+      '"cashTenderedIdr": 0}]}',
+    );
+    expect(
+      () => badLine.exampleHistory(DateTime(2026, 12, 4, 12)),
+      throwsA(isA<Error>()),
+    );
+  });
 }

@@ -15,7 +15,7 @@ class CatalogFixture {
   factory CatalogFixture.parse(String json) {
     final data = jsonDecode(json) as Map<String, dynamic>;
     final items = [
-      for (final item in data['items'] as List<dynamic>)
+      for (final item in _objects(data['items']))
         CatalogItem(
           id: item['id'] as String,
           name: item['name'] as String,
@@ -29,7 +29,7 @@ class CatalogFixture {
     return CatalogFixture._(
       data['version'] as int,
       items,
-      (data['exampleHistory'] as List<dynamic>).cast<Map<String, dynamic>>(),
+      _objects(data['exampleHistory']),
     );
   }
 
@@ -50,7 +50,7 @@ class CatalogFixture {
             Duration(minutes: example['minutesAgo'] as int),
           ),
           lines: [
-            for (final line in example['lines'] as List<dynamic>)
+            for (final line in _objects(example['lines']))
               SaleLine(
                 itemId: line['itemId'] as String,
                 name: byId[line['itemId']]!.name,
@@ -64,3 +64,8 @@ class CatalogFixture {
     ];
   }
 }
+
+/// A JSON array of objects. A non-array throws here; a non-object element
+/// throws when it is read.
+List<Map<String, dynamic>> _objects(Object? json) =>
+    (json as List<dynamic>).cast<Map<String, dynamic>>();

@@ -152,7 +152,7 @@ void main() {
       );
       // Worst case: the field sits at the bottom edge when the keyboard
       // rises, so only the caret would be scrolled into view.
-      Scrollable.ensureVisible(tester.element(field), alignment: 1);
+      await Scrollable.ensureVisible(tester.element(field), alignment: 1);
       await tester.pumpAndSettle();
       await tester.tap(field);
       await tester.pumpAndSettle();
