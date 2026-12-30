@@ -29,7 +29,6 @@ if adb_cmd root >/dev/null 2>&1; then
 else
   check "adb-root" FAIL "adb root refused; full session DB pulls need another route"
 fi
-{}
 if adb_cmd install -r "$APK" > "$ARTIFACTS/${DEVICE_LABEL}-install.log" 2>&1; then
   check "apk-install" PASS "adb install -r succeeded"
 else
@@ -55,7 +54,10 @@ fi
 if tap_text "Coba Coffeeshop"; then
   settle 2
   shot "pilot_menu"
-  if wait_text "Pesanan" 30; then
+  # Register-only signal: Riwayat nav button (same convention as
+  # session.sh enter_guest); the redesign dropped the standalone
+  # "Pesanan" text node, so waiting for it flakes.
+  if wait_text "Riwayat" 45; then
     check "tap-guest-entry" PASS "uiautomator tap reached the register"
   else
     check "tap-guest-entry" FAIL "register not reached after tapping guest entry"
