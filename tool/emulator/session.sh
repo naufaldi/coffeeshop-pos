@@ -424,10 +424,10 @@ phase_restart_identity() {
 }
 
 phase_lost_reply() {
-  set_proxy_mode forward
-  proxy_post /reset
-  proxy_post /drop-all '{"on": true}' 
   force_stop >/dev/null 2>&1
+  proxy_post /reset
+  proxy_post /drop-all '{"on": true}'
+  set_proxy_mode forward
   launch_app && enter_guest || { check "lostreply-launch" FAIL "launch failed"; return; }
   if proxy_wait "st['sync_requests'] >= 1" 90; then
     check "lostreply-dropped" PASS "proxy forwarded one sync then dropped its reply"
