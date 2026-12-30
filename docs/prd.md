@@ -46,7 +46,7 @@ There are no merchant interviews or field tests yet. To test the product hypothe
 ## Scope and release order
 
 1. **Local engineering slice:** guest, seeded catalog, fixed-price quantities, cash and manual QR, local receipt history, private sandbox attach and retry-safe sync using local services. Show the Android phone and tablet flows and a deliberately lost response.
-2. **Public guest showcase:** keep the non-payable example, pass the [TRD release gate](trd.md#build-order-and-ci-less-release-gate), and publish the signed APK, short walkthrough and documentation when verified. Make sideloading explicit. API disruption must never make the APK unusable for cash demos.
+2. **Public guest showcase:** keep the non-payable example, pass the [release gate](release-gate.md), and publish the signed APK, short walkthrough and documentation when verified. Make sideloading explicit. API disruption must never make the APK unusable for cash demos.
 3. **Signed-in addition:** add optional Clerk mobile sign-in after the native SDK and production-domain checks. The public guest demo need not wait for Clerk. Web admin follows as a read-only companion; it is not a web register.
 
 **Non-goals:** real payments, real customer data, a real merchant launch, billing, inventory, custom-price lines, cash drawer/printing, simultaneous writers, WhatsApp/Instagram ingestion, and marketplace connectors. No collection of visitor checkout PII; signing in with Clerk is optional and uses the account data Clerk needs for authentication.
