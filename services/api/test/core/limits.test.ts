@@ -186,6 +186,9 @@ describe("scheduled cleanup (core)", () => {
     seed("expired-a", now - 48 * 3600_000, now - 1000, null)
     seed("expired-b", now - 48 * 3600_000, now - 1000, null)
     seed("revoked-old", now - 2 * 3600_000, now + 3600_000, now - 60_000)
+    // Exactly 12 minutes old: an ID issued 2 minutes ahead is still admissible
+    // at this instant, so the sandbox must survive this cleanup run.
+    seed("revoked-boundary", now - 12 * 60_000, now + 3600_000, now - 60_000)
     seed("revoked-recent", now - 5 * 60_000, now + 3600_000, now - 60_000)
     seed("live", now - 5 * 60_000, now + 3600_000, null)
 
@@ -193,12 +196,23 @@ describe("scheduled cleanup (core)", () => {
       cleanupSandboxes({ now, batchSize: 2, maxBatches: 1 }).pipe(Effect.provide(store.layer))
     )
     await expect(run).resolves.toBe(2)
-    expect([...store.sandboxes.keys()].sort()).toEqual(["live", "revoked-old", "revoked-recent"])
-    expect([...store.sales.keys()].sort()).toEqual([
-      "live/sale-live",
-      "revoked-old/sale-revoked-old",
-      "revoked-recent/sale-revoked-recent"
-    ])
+    expect([...store.sandboxes.keys()].sort()).toEqual(["live", "revoked-boundary", "revoked-old", "revoked-recent"])
+
+    // At the same instant with room for every eligible row, only the
+    // long-created revoked sandbox goes; the boundary one stays.
+    const sameInstant = Effect.runPromise(
+      cleanupSandboxes({ now, batchSize: 10, maxBatches: 1 }).pipe(Effect.provide(store.layer))
+    )
+    await expect(sameInstant).resolves.toBe(1)
+    expect([...store.sandboxes.keys()].sort()).toEqual(["live", "revoked-boundary", "revoked-recent"])
+
+    // One millisecond later the boundary ID's window has also passed.
+    const later = Effect.runPromise(
+      cleanupSandboxes({ now: now + 1, batchSize: 10, maxBatches: 1 }).pipe(Effect.provide(store.layer))
+    )
+    await expect(later).resolves.toBe(1)
+    expect([...store.sandboxes.keys()].sort()).toEqual(["live", "revoked-recent"])
+    expect([...store.sales.keys()].sort()).toEqual(["live/sale-live", "revoked-recent/sale-revoked-recent"])
   })
 })
 

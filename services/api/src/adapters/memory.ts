@@ -44,7 +44,7 @@ export const memoryStore = () => {
           const eligible = [...sandboxes.values()]
             .filter(
               (row) =>
-                row.expiresAt <= input.now || (row.revokedAt !== null && row.createdAt <= input.revokedCreatedBefore)
+                row.expiresAt <= input.now || (row.revokedAt !== null && row.createdAt < input.revokedCreatedBefore)
             )
             .sort(
               (a, b) => a.expiresAt - b.expiresAt || a.createdAt - b.createdAt || a.sandboxId.localeCompare(b.sandboxId)

@@ -95,11 +95,12 @@ export const d1Store = (db: D1Database) =>
               ),
             db
               .prepare(
-                `INSERT INTO admission_day (day, count) VALUES (?, 1)
+                `INSERT INTO admission_day (day, count)
+             SELECT ?, 1 WHERE EXISTS (SELECT 1 FROM sandbox WHERE sandbox_id = ?)
              ON CONFLICT (day) DO UPDATE SET count = count + 1
              WHERE EXISTS (SELECT 1 FROM sandbox WHERE sandbox_id = ?)`
               )
-              .bind(day, record.sandboxId),
+              .bind(day, record.sandboxId, record.sandboxId),
             db.prepare(`SELECT ${sandboxColumns} FROM sandbox WHERE bootstrap_id = ?`).bind(record.bootstrapId)
           ])
         ).pipe(
@@ -111,12 +112,23 @@ export const d1Store = (db: D1Database) =>
       },
 
       purgeSandboxes: (input) => {
-        // One bounded, indexed batch: sales first so the sandbox delete never
-        // depends on foreign-key cascade enforcement.
-        const select = `SELECT sandbox_id FROM sandbox
-          WHERE expires_at <= ?1 OR (revoked_at IS NOT NULL AND created_at <= ?2)
-          ORDER BY expires_at ASC, created_at ASC, sandbox_id ASC
-          LIMIT ?3`
+        // One bounded batch: two separate indexed candidate searches (expiry
+        // index, then revoked-created index), unioned and capped, so each
+        // branch seeks its range instead of scanning on an OR. Sales go first
+        // so the sandbox delete never depends on FK cascade enforcement.
+        const select = `SELECT sandbox_id FROM (
+          SELECT sandbox_id, expires_at, created_at FROM (
+            SELECT sandbox_id, expires_at, created_at FROM sandbox
+            WHERE expires_at <= ?1
+            ORDER BY expires_at ASC, created_at ASC, sandbox_id ASC LIMIT ?3
+          )
+          UNION
+          SELECT sandbox_id, expires_at, created_at FROM (
+            SELECT sandbox_id, expires_at, created_at FROM sandbox
+            WHERE revoked_at IS NOT NULL AND created_at < ?2
+            ORDER BY revoked_at ASC, created_at ASC, sandbox_id ASC LIMIT ?3
+          )
+        ) ORDER BY expires_at ASC, created_at ASC, sandbox_id ASC LIMIT ?3`
         const bind = (stmt: D1PreparedStatement) => stmt.bind(input.now, input.revokedCreatedBefore, input.limit)
         return run(() =>
           db.batch<{ n: number }>([

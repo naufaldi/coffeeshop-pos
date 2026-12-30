@@ -99,8 +99,10 @@ export class Store extends Context.Service<
     readonly insertSandbox: (record: SandboxRecord) => Effect.Effect<SandboxRecord | undefined, Unavailable>
     /**
      * Deletes up to `limit` sandboxes that are expired at `now` or revoked and
-     * created at or before `revokedCreatedBefore`, with their sales. Returns
-     * how many sandboxes were deleted. Live sandboxes never match.
+     * created strictly before `revokedCreatedBefore`, with their sales. The
+     * strict cutoff matters: at the exact retention instant a maximum-skew
+     * bootstrap ID is still admissible. Returns how many sandboxes were
+     * deleted. Live sandboxes never match.
      */
     readonly purgeSandboxes: (input: {
       readonly now: number

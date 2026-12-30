@@ -1,5 +1,8 @@
+import { Effect } from "effect"
 import { env, exports } from "cloudflare:workers"
 import { beforeEach, describe, expect, it } from "vitest"
+import { d1Store } from "../../src/adapters/d1.ts"
+import { Store } from "../../src/core/ports.ts"
 import { client, newVisit, specSale, type Visit } from "../support.ts"
 
 /** The real Worker entry on local D1. */
@@ -209,6 +212,7 @@ describe("local D1 limits", () => {
     }
     const expired = await seed("expired", now - 48 * 3600_000, now - 1000, null)
     const revokedLongCreated = await seed("revoked-old", now - 2 * 3600_000, now + 3600_000, now - 60_000)
+    const revokedBoundary = await seed("revoked-boundary", now - 12 * 60_000, now + 3600_000, now - 60_000)
     const revokedRecent = await seed("revoked-recent", now - 5 * 60_000, now + 3600_000, now - 60_000)
     const live = await seed("live", now - 5 * 60_000, now + 3600_000, null)
     await env.DB.prepare(
@@ -228,9 +232,45 @@ describe("local D1 limits", () => {
     expect(await until(async () => !(await remaining(expired)) && !(await remaining(revokedLongCreated)))).toBe(true)
     expect(await remaining(expired)).toBe(false)
     expect(await remaining(revokedLongCreated)).toBe(false)
+    // Created exactly 12 minutes before the cleanup instant: still admissible
+    // for a maximum-skew bootstrap ID, so it must be kept.
+    expect(await remaining(revokedBoundary)).toBe(true)
     expect(await remaining(revokedRecent)).toBe(true)
     expect(await remaining(live)).toBe(true)
     expect(await saleCount(expired)).toBe(0)
+  })
+
+  it("a losing duplicate bootstrap across UTC midnight spends no admission on either day", async () => {
+    const insert = (sandboxId: string, createdAt: number) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const store = yield* Store
+          return yield* store.insertSandbox({
+            sandboxId,
+            bootstrapId: "race-bootstrap-1",
+            visitId: "visit-race",
+            capabilityDigest: "d".repeat(64),
+            fixtureVersion: 1,
+            createdAt,
+            expiresAt: createdAt + 24 * 3600_000,
+            revokedAt: null
+          })
+        }).pipe(Effect.provide(d1Store(env.DB)))
+      )
+
+    const beforeMidnight = Date.parse("2026-12-14T23:59:59Z")
+    const winner = await insert("race-sb-1", beforeMidnight)
+    expect(winner?.sandboxId).toBe("race-sb-1")
+
+    const afterMidnight = Date.parse("2026-12-15T00:00:01Z")
+    const loser = await insert("race-sb-2", afterMidnight)
+    expect(loser?.sandboxId).toBe("race-sb-1")
+
+    const days = await env.DB.prepare("SELECT day, count FROM admission_day ORDER BY day").all<{
+      day: string
+      count: number
+    }>()
+    expect(days.results).toEqual([{ day: "2026-12-14", count: 1 }])
   })
 
   it("the scheduled handler deletes more expired rows than one batch holds", async () => {
