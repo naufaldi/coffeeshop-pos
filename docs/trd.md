@@ -39,10 +39,10 @@ The demo records a cashier's assertion. It does not authenticate the cashier, in
 
 The lockfiles are authoritative. [App setup](../apps/pos/README.md) and [API setup](../services/api/README.md) use local dependencies. There is no payment SDK, webhook, polling loop or payment API key.
 
-## Build order and CI-less release gate
+## Build order and release gate
 
 1. Migrate D1 before running the Worker, then update the app. Test fresh installs and upgrades with pending cash. Retain the old cash route. Never erase a queue to repair an upgrade.
-2. Run Dart format, Flutter analysis and tests against local HTTP and D1. Run TypeScript typecheck, core and D1 tests and Worker dry-run bundling. Prove rollback, lost ACK, concurrent replay, foreign access, rejection and reset with [fault scenarios](fault-scenarios.md).
+2. Run Dart format, Flutter analysis and tests against local HTTP and D1. Run TypeScript typecheck, core and D1 tests and Worker dry-run bundling. Prove rollback, lost ACK, concurrent replay, foreign access, rejection and reset with [fault scenarios](fault-scenarios.md). GitHub Actions (`.github/workflows/checks.yml`) runs the same `tool/check.sh` on pull requests and `main`; the [release gate](release-gate.md) lists the full per-commit checklist, including the steps CI does not run.
 3. Inspect Android phone and tablet flows, enlarged text, keyboard and rotation. Spot-check QR on a release build. Before public release, additionally verify a signed APK on target devices in airplane mode and on reconnect, profile with active sync, and retain a walkthrough. Local development checks alone do not authorize publication.
 4. Public hosting is deferred. First enforce admission and action limits, rate limiting, expiry cleanup, separate test data and a rollback plan. Measure Worker CPU, D1 reads, writes and storage against the hosting plan. Require explicit approval for deployment and distribution.
 

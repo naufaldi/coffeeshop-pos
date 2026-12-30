@@ -4,6 +4,7 @@ Coffeeshop is an offline-first Android point-of-sale portfolio demo. Run a ficti
 
 - [PRD: what visitors try and how we measure it](docs/prd.md)
 - [TRD: checkout, sync and release gates](docs/trd.md)
+- [Release gate: the per-commit checklist before publication](docs/release-gate.md)
 - [System design: components, outage recovery, migrations and HTTP examples](docs/system-design.md)
 - [Rakit UI gaps found while building the register](docs/rakit-gaps.md)
 - [Design system: espresso and black](DESIGN.md), with a [tablet prototype](docs/prototypes/espresso.html)
