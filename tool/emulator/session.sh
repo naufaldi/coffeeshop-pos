@@ -393,6 +393,20 @@ phase_restart_identity() {
   before="$(snap_stopped restart_before || true)"
   if [[ -n "$before" && -f "$before" ]]; then
     check "restart-db-before" PASS "sales=$(json_get "$before" "len(data['sales'])") queue=$(json_get "$before" "len(data['queue'])")"
+    # Local-vs-D1 at the restart moment: the sale was saved under
+    # airplane + proxy block, so it was never forwarded. D1 holding zero
+    # rows for this sale ID is the expected local-only state (its queue
+    # entry above proves it is pending, not lost); the lost-reply phase
+    # later proves the same sale reaches D1 exactly once after reconnect.
+    local cs_restart
+    cs_restart="$(json_get "$before" "data['sales'][0]['saleId']" 2>/dev/null || true)"
+    if [[ -n "$cs_restart" && "$cs_restart" != "None" ]]; then
+      d1_check_count "restart-d1-expected-local-only" \
+        "select count(*) as n from sale where sale_id = '$cs_restart'" 0
+      note "restart: sale $cs_restart queued locally (queue=$(json_get "$before" "len(data['queue'])")) and absent from D1 is expected-local-only, not loss"
+    else
+      check "restart-d1-expected-local-only" FAIL "no sale ID in restart snapshot to compare with D1"
+    fi
   else
     check "restart-db-before" FAIL "DB snapshot failed"
     launch_app; enter_guest; return
@@ -500,41 +514,172 @@ phase_lost_reply() {
   echo "$cs1" > "$ARTIFACTS/${DEVICE_LABEL}-cs1.txt"
 }
 
-phase_foreign_credential() {
-  local sandbox
-  sandbox="$(cat "$ARTIFACTS/${DEVICE_LABEL}-sandbox-lostreply.txt" 2>/dev/null || true)"
-  [[ -n "$sandbox" && "$sandbox" != "None" ]] || { check "foreign-credential-denied" FAIL "no sandbox id recorded"; return; }
-  local result
-  result="$(python3 - "$sandbox" <<'PY'
-import base64, json, secrets, sys, time, urllib.request, urllib.error
-sandbox = sys.argv[1]
-def b64u(n):
-    return base64.urlsafe_b64encode(secrets.token_bytes(n)).rstrip(b"=").decode()
-cap = b64u(32)
-visit_id = b64u(16)
-now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-sale = {"saleId": b64u(16), "receiptNumber": "CS-9999",
-        "createdAt": now,
-        "lines": [{"itemId": "es-kopi-susu", "name": "Es Kopi Susu",
-                   "quantity": 1, "unitPriceIdr": 18000}],
-        "totalIdr": 18000, "cashTenderedIdr": 20000, "changeIdr": 2000}
-req = urllib.request.Request(
-    f"http://127.0.0.1:8788/v1/sandboxes/{sandbox}/sales:sync",
-    data=json.dumps({"visitId": visit_id, "sales": [sale]}).encode(),
-    headers={"authorization": f"Bearer {cap}", "content-type": "application/json"},
-    method="POST")
-try:
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        print(resp.status, json.loads(resp.read()).get("error", ""))
-except urllib.error.HTTPError as e:
-    print(e.code, json.loads(e.read() or b"{}").get("error", ""))
-PY
-)"
-  if [[ "$result" == *"401"* && "$result" == *"unauthorized"* ]]; then
-    check "foreign-credential-denied" PASS "loopback Worker answered: $result (credential value never stored or printed)"
-  else
-    check "foreign-credential-denied" FAIL "unexpected answer: $result"
+# Scratch dir for visit B's capability: mktemp outside the artifact
+# upload root, removed by foreign_cleanup on every exit path (and by the
+# EXIT trap). The capability is never printed, logged or uploaded.
+foreign_scratch=""
+
+foreign_cleanup() {
+  if [[ -n "${foreign_scratch:-}" ]]; then
+    rm -rf "$foreign_scratch"
+    foreign_scratch=""
   fi
+  adb_cmd shell rm -rf /sdcard/foreign-check >/dev/null 2>&1 || true
+}
+
+# device_sync_attempt <label> <sandbox-id> <body-file>: present visit B's
+# issued capability from inside the emulator (device_http.sh via adb
+# shell, through the loopback proxy at 10.0.2.2:8788) and echo one
+# sanitized "<status> <detail>" line. The request itself, and the
+# capability, never appear in runner output.
+device_sync_attempt() {
+  local label="$1" sandbox="$2" body="$3"
+  local dir=/sdcard/foreign-check
+  adb_cmd shell mkdir -p "$dir" >/dev/null 2>&1
+  adb_cmd push "$foreign_scratch/capability.txt" "$dir/capability.txt" >/dev/null 2>&1
+  adb_cmd push "$body" "$dir/body.json" >/dev/null 2>&1
+  adb_cmd push "$SCRIPT_DIR/device_http.sh" "$dir/device_http.sh" >/dev/null 2>&1
+  adb_cmd shell "sh $dir/device_http.sh $dir/capability.txt $dir/body.json \
+    http://10.0.2.2:8788/v1/sandboxes/$sandbox/sales:sync \
+    $dir/$label.status $dir/$label.body" >/dev/null 2>&1
+  adb_cmd exec-out cat "$dir/$label.status" > "$foreign_scratch/$label.status" 2>/dev/null || true
+  adb_cmd exec-out cat "$dir/$label.body" > "$foreign_scratch/$label.body" 2>/dev/null || true
+  python3 "$SCRIPT_DIR/issued_visit.py" response \
+    "$foreign_scratch/$label.status" "$foreign_scratch/$label.body" 2>/dev/null || echo "000 no-response"
+}
+
+phase_foreign_credential() {
+  # Issued-second-visit denial, presented from the emulator. Visit A is
+  # the device's own visit from the lost-reply phase (2 synced sales).
+  # Visit B is genuinely issued by the Worker bootstrap route; its
+  # credential first proves itself with a positive-control sync to B's
+  # own sandbox (from the emulator), then the same credential presented
+  # from the emulator against A's sandbox route must be denied 401 and
+  # leave both visits (D1 counts and sandbox rows) and the device's
+  # local history exactly as they were.
+  local sandbox_a_file
+  sandbox_a_file="$(cat "$ARTIFACTS/${DEVICE_LABEL}-sandbox-lostreply.txt" 2>/dev/null || true)"
+  set_proxy_mode forward
+  proxy_post /reset
+  force_stop >/dev/null 2>&1 || true
+  local before visit_a sandbox_a
+  before="$(snap_stopped foreign_before || true)"
+  visit_a="$(json_get "$before" "data['visits'][0]['visitId']" 2>/dev/null || true)"
+  sandbox_a="$(json_get "$before" "data['visits'][0]['sandboxId']" 2>/dev/null || true)"
+  if [[ -z "$sandbox_a" || "$sandbox_a" == "None" ]]; then sandbox_a="$sandbox_a_file"; fi
+  if [[ -z "$visit_a" || "$visit_a" == "None" || -z "$sandbox_a" || "$sandbox_a" == "None" ]]; then
+    check "foreign-credential-denied" FAIL "device visit A identity unavailable (visit='$visit_a' sandbox='$sandbox_a')"
+    return
+  fi
+
+  foreign_scratch="$(mktemp -d)" || { check "foreign-visit-b-issued" FAIL "mktemp scratch failed"; return; }
+  trap foreign_cleanup EXIT
+
+  local boot_line
+  boot_line="$(python3 "$SCRIPT_DIR/issued_visit.py" bootstrap \
+    "http://127.0.0.1:8787/v1" "$foreign_scratch" 2>&1)" || {
+    check "foreign-visit-b-issued" FAIL "$boot_line"
+    foreign_cleanup; return
+  }
+  check "foreign-visit-b-issued" PASS "$boot_line"
+  local visit_b sandbox_b
+  visit_b="$(json_get "$foreign_scratch/visit-b.json" "data['visitId']" 2>/dev/null || true)"
+  sandbox_b="$(json_get "$foreign_scratch/visit-b.json" "data['sandboxId']" 2>/dev/null || true)"
+
+  python3 "$SCRIPT_DIR/issued_visit.py" sale "$foreign_scratch/body-positive.json" \
+    "$foreign_scratch/meta-positive.json" "$visit_b" "CS-9001" >/dev/null 2>&1 || true
+  python3 "$SCRIPT_DIR/issued_visit.py" sale "$foreign_scratch/body-denied.json" \
+    "$foreign_scratch/meta-denied.json" "$visit_a" "CS-9999" >/dev/null 2>&1 || true
+  local sale_b sale_denied
+  sale_b="$(json_get "$foreign_scratch/meta-positive.json" "data['saleId']" 2>/dev/null || true)"
+  sale_denied="$(json_get "$foreign_scratch/meta-denied.json" "data['saleId']" 2>/dev/null || true)"
+  if [[ -z "$sale_b" || "$sale_b" == "None" || -z "$sale_denied" || "$sale_denied" == "None" ]]; then
+    check "foreign-credential-denied" FAIL "could not prepare visit B payloads"
+    foreign_cleanup; return
+  fi
+  note "foreign: visit A sandbox=$sandbox_a; visit B sandbox=$sandbox_b sale_b=$sale_b denied_sale=$sale_denied"
+
+  d1_check_count "foreign-d1-a-before" \
+    "select count(*) as n from sale where sandbox_id = '$sandbox_a'" 2
+  d1_check_count "foreign-d1-b-before" \
+    "select count(*) as n from sale where sandbox_id = '$sandbox_b'" 0
+
+  # Positive control: B's issued credential, presented from the emulator,
+  # syncs B's own sale to B's own sandbox. Without this the 401 below
+  # could be a dead credential rather than a foreign one.
+  local positive
+  positive="$(device_sync_attempt positive "$sandbox_b" "$foreign_scratch/body-positive.json")"
+  if [[ "$positive" == 200\ accepted* ]]; then
+    check "foreign-visit-b-positive-control" PASS "device-presented B credential synced to B sandbox: $positive"
+  else
+    check "foreign-visit-b-positive-control" FAIL "B credential did not sync to its own sandbox: $positive"
+  fi
+  d1_check_count "foreign-d1-b-after-positive" \
+    "select count(*) as n from sale where sandbox_id = '$sandbox_b'" 1
+
+  # Denial: the same issued B credential, presented from the emulator,
+  # against A's sandbox route with A's visit ID in the body.
+  local denied
+  denied="$(device_sync_attempt denied "$sandbox_a" "$foreign_scratch/body-denied.json")"
+  if [[ "$denied" == 401\ unauthorized* ]]; then
+    check "foreign-credential-denied" PASS "device-presented issued B credential against A sandbox answered: $denied (credential value never uploaded or printed)"
+  else
+    check "foreign-credential-denied" FAIL "unexpected answer from device-presented B credential: $denied"
+  fi
+
+  d1_check_count "foreign-d1-a-unchanged-after-denial" \
+    "select count(*) as n from sale where sandbox_id = '$sandbox_a'" 2
+  d1_check_count "foreign-d1-b-unchanged-after-denial" \
+    "select count(*) as n from sale where sandbox_id = '$sandbox_b'" 1
+  d1_check_count "foreign-denied-sale-absent-from-a" \
+    "select count(*) as n from sale where sandbox_id = '$sandbox_a' AND sale_id = '$sale_denied'" 0
+  d1_check_count "foreign-denied-sale-absent-from-b" \
+    "select count(*) as n from sale where sandbox_id = '$sandbox_b' AND sale_id = '$sale_denied'" 0
+  d1_check_count "foreign-sandbox-a-not-revoked" \
+    "select count(*) as n from sandbox where sandbox_id = '$sandbox_a' AND revoked_at IS NULL" 1
+  d1_check_count "foreign-sandbox-b-not-revoked" \
+    "select count(*) as n from sandbox where sandbox_id = '$sandbox_b' AND revoked_at IS NULL" 1
+
+  local after
+  after="$(snap_stopped foreign_after || true)"
+  if sales_identity_equal "$before" "$after" \
+    && [[ "$(json_get "$after" "len(data['queue'])" 2>/dev/null)" == "$(json_get "$before" "len(data['queue'])" 2>/dev/null)" \
+       && "$(json_get "$after" "data['visits'][0]['sandboxId']" 2>/dev/null)" == "$sandbox_a" \
+       && "$(json_get "$after" "data['visits'][0]['visitId']" 2>/dev/null)" == "$visit_a" ]]; then
+    check "foreign-local-history-unchanged" PASS "device sales, queue and visit identity unchanged by the denial attempt"
+  else
+    check "foreign-local-history-unchanged" FAIL "local state changed across the denial attempt"
+  fi
+
+  # The proxy log ties both device-presented attempts to the Worker:
+  # B's sale forwarded 200, the denied sale forwarded 401.
+  local audit_verdict
+  audit_verdict="$(python3 - "$PROXY_LOG" "$sale_b" "$sale_denied" <<'PY'
+import json, sys
+log, sale_b, sale_denied = sys.argv[1:4]
+events = [json.loads(l) for l in open(log, encoding="utf-8") if l.strip()]
+def find(sale_id):
+    for e in events:
+        if e.get("event") == "sync_forwarded" and sale_id in (e.get("sale_ids") or []):
+            return e
+    return None
+pos, den = find(sale_b), find(sale_denied)
+ok = bool(pos and pos.get("status") == 200 and den and den.get("status") == 401)
+print(f"{'PASS' if ok else 'FAIL'} proxy saw B positive sale status="
+      f"{pos.get('status') if pos else None} client={pos.get('client_kind') if pos else None}; "
+      f"denied sale status={den.get('status') if den else None} "
+      f"client={den.get('client_kind') if den else None}")
+sys.exit(0 if ok else 1)
+PY
+)" || true
+  if [[ "$audit_verdict" == PASS* ]]; then
+    check "foreign-proxy-audit" PASS "$audit_verdict"
+  else
+    check "foreign-proxy-audit" FAIL "$audit_verdict"
+  fi
+
+  echo "$sandbox_b" > "$ARTIFACTS/${DEVICE_LABEL}-sandbox-b.txt"
+  foreign_cleanup
 }
 
 phase_reset_during_upload() {
@@ -973,6 +1118,18 @@ if [[ "$DEVICE_LABEL" == "tablet" ]]; then
   phase_delayed_attach
 else
   phase_phone
+  # The phone then runs the same fault chain as the tablet (restart
+  # identity, lost reply, issued-credential denial, reset during upload,
+  # quota, expiry, delayed attach), each with its local-vs-D1 checks.
+  # phase_restart_identity starts from a fresh pm clear, so the phone
+  # core phase above cannot leak receipts into these counts.
+  phase_restart_identity
+  phase_lost_reply
+  phase_foreign_credential
+  phase_reset_during_upload
+  phase_quota
+  phase_expiry
+  phase_delayed_attach
 fi
 
 # Leave the device tidy for the next boot: stock text scale, portrait,

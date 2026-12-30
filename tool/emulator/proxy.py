@@ -273,12 +273,21 @@ class ProxyHandler(BaseHTTPRequestHandler):
                     STATE.hold_event.clear()
                     STATE.held += 1
                     STATE.held_since = time.time()
+            client_ip = self.client_address[0]
+            client_kind = (
+                "loopback"
+                if ipaddress.ip_address(client_ip).is_loopback
+                else "emulator"
+                if client_ip.startswith("10.0.2.")
+                else "other"
+            )
             record = {
                 "event": "sync_forwarded",
                 "status": reply_status,
                 "sale_ids": ids,
                 "payload_sha256": hashes,
                 "replayed": flags,
+                "client_kind": client_kind,
             }
             if hold:
                 STATE.log({**record, "outcome": "holding_reply"})

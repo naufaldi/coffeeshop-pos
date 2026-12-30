@@ -132,12 +132,41 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload pilot evidence
+      - name: Guard raw DB files out of the artifact
+        id: guard-raw-db
         if: always()
+        run: |
+          hits="$(find "$EMULATOR_ARTIFACTS" -name '*.sqlite*' -print 2>/dev/null)"
+          if [ -n "$hits" ]; then
+            echo "Raw database files must never be uploaded:"
+            echo "$hits"
+            exit 1
+          fi
+
+      # Explicit allowlist of evidence paths only. Incidental runtime
+      # files (*-boot.env, *-emulator.pid, emulator/boot logs) and any
+      # raw database stay out of the uploaded artifact.
+      - name: Upload pilot evidence
+        if: always() && steps.guard-raw-db.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-emulator-pilot-${{ github.run_attempt }}
-          path: ${{ github.workspace }}/emulator-artifacts
+          path: |
+            ${{ github.workspace }}/emulator-artifacts/*-summary.tsv
+            ${{ github.workspace }}/emulator-artifacts/*-boot.tsv
+            ${{ github.workspace }}/emulator-artifacts/*-apk-sha256.txt
+            ${{ github.workspace }}/emulator-artifacts/apk-sha256.txt
+            ${{ github.workspace }}/emulator-artifacts/*.json
+            ${{ github.workspace }}/emulator-artifacts/*.png
+            ${{ github.workspace }}/emulator-artifacts/*-proxy-audit*.txt
+            ${{ github.workspace }}/emulator-artifacts/*-sandbox-*.txt
+            ${{ github.workspace }}/emulator-artifacts/*-cs1.txt
+            ${{ github.workspace }}/emulator-artifacts/*-restart-payload-identical.txt
+            ${{ github.workspace }}/emulator-artifacts/*-install.log
+            ${{ github.workspace }}/emulator-artifacts/proxy.jsonl
+            ${{ github.workspace }}/emulator-artifacts/proxy-stdout.log
+            ${{ github.workspace }}/emulator-artifacts/worker.log
+            ${{ github.workspace }}/emulator-artifacts/hierarchy/*.xml
           retention-days: 14
           if-no-files-found: warn
 
@@ -147,7 +176,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' && inputs.mode == 'full') ||
       (github.event_name == 'pull_request' && github.event.label.name == 'emulator-full')
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 330
     env:
       EMULATOR_ARTIFACTS: ${{ github.workspace }}/emulator-artifacts
     steps:
@@ -249,7 +278,7 @@ jobs:
 
       - name: Phone session
         if: always() && steps.boot-phone.outcome == 'success'
-        timeout-minutes: 75
+        timeout-minutes: 150
         env:
           DEVICE_LABEL: phone
         run: tool/emulator/session.sh phone
@@ -277,11 +306,30 @@ jobs:
             exit 1
           fi
 
+      # Explicit allowlist of evidence paths only (same list as the
+      # pilot upload). Incidental runtime files (*-boot.env,
+      # *-emulator.pid, emulator/boot logs) and any raw database stay
+      # out of the uploaded artifact.
       - name: Upload full-session evidence
         if: always() && steps.guard-raw-db.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-emulator-full-${{ github.run_attempt }}
-          path: ${{ github.workspace }}/emulator-artifacts
+          path: |
+            ${{ github.workspace }}/emulator-artifacts/*-summary.tsv
+            ${{ github.workspace }}/emulator-artifacts/*-boot.tsv
+            ${{ github.workspace }}/emulator-artifacts/*-apk-sha256.txt
+            ${{ github.workspace }}/emulator-artifacts/apk-sha256.txt
+            ${{ github.workspace }}/emulator-artifacts/*.json
+            ${{ github.workspace }}/emulator-artifacts/*.png
+            ${{ github.workspace }}/emulator-artifacts/*-proxy-audit*.txt
+            ${{ github.workspace }}/emulator-artifacts/*-sandbox-*.txt
+            ${{ github.workspace }}/emulator-artifacts/*-cs1.txt
+            ${{ github.workspace }}/emulator-artifacts/*-restart-payload-identical.txt
+            ${{ github.workspace }}/emulator-artifacts/*-install.log
+            ${{ github.workspace }}/emulator-artifacts/proxy.jsonl
+            ${{ github.workspace }}/emulator-artifacts/proxy-stdout.log
+            ${{ github.workspace }}/emulator-artifacts/worker.log
+            ${{ github.workspace }}/emulator-artifacts/hierarchy/*.xml
           retention-days: 14
           if-no-files-found: warn

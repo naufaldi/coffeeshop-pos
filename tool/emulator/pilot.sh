@@ -92,4 +92,51 @@ else
   check "db-locatable" FAIL "no .sqlite under /data/data/$PKG"
 fi
 
+# The full session presents visit B's issued credential from inside the
+# emulator (device_http.sh). Prove an HTTP client exists on this image
+# here, so a missing tool fails the pilot instead of the full run.
+http_tools=""
+for tool in curl wget nc; do
+  if [[ -n "$(adb_cmd shell "command -v $tool" 2>/dev/null | tr -d '\r ')" ]]; then
+    http_tools="$http_tools $tool"
+  fi
+done
+if [[ "$http_tools" == *" curl"* ]]; then
+  check "device-http-tool" PASS "curl present on device (device_http.sh primary path):$http_tools"
+elif [[ "$http_tools" == *" nc"* ]]; then
+  check "device-http-tool" PASS "no curl; nc present for device_http.sh fallback:$http_tools"
+else
+  check "device-http-tool" FAIL "no curl/wget/nc on device; device-side credential presentation unavailable"
+fi
+
+# Transport probe: device_http.sh must both send and receive on this
+# image (the nc fallback's stdin-EOF behaviour varies by build). POST a
+# dummy-auth {} from inside the emulator to the proxy probe route and
+# expect the Worker's HTTP 404 — any HTTP answer proves the round trip.
+# The dummy value lives only in mktemp scratch and is never printed.
+# Skipped (recorded as such) when no loopback proxy is reachable
+# host-side, e.g. a standalone local pilot without the Worker running.
+if curl -s -m 3 http://127.0.0.1:8789/status >/dev/null 2>&1; then
+  probe_scratch="$(mktemp -d)"
+  printf 'probe-not-a-real-credential-000000000000' > "$probe_scratch/cap.txt"
+  printf '{}' > "$probe_scratch/body.json"
+  adb_cmd shell mkdir -p /sdcard/device-probe >/dev/null 2>&1
+  adb_cmd push "$probe_scratch/cap.txt" /sdcard/device-probe/cap.txt >/dev/null 2>&1
+  adb_cmd push "$probe_scratch/body.json" /sdcard/device-probe/body.json >/dev/null 2>&1
+  adb_cmd push "$SCRIPT_DIR/device_http.sh" /sdcard/device-probe/device_http.sh >/dev/null 2>&1
+  adb_cmd shell "sh /sdcard/device-probe/device_http.sh /sdcard/device-probe/cap.txt \
+    /sdcard/device-probe/body.json http://10.0.2.2:8788/v1/__pilot_probe \
+    /sdcard/device-probe/status /sdcard/device-probe/body.out" >/dev/null 2>&1
+  probe_code="$(adb_cmd exec-out cat /sdcard/device-probe/status 2>/dev/null | tr -d '\r ')"
+  if [[ "$probe_code" == "404" ]]; then
+    check "device-http-transport" PASS "emulator POST via proxy answered HTTP 404 (device_http.sh round trip works on this image)"
+  else
+    check "device-http-transport" FAIL "emulator POST via proxy answered '${probe_code:-nothing}' expected HTTP 404; device_http.sh/transport broken on this image"
+  fi
+  rm -rf "$probe_scratch"
+  adb_cmd shell rm -rf /sdcard/device-probe >/dev/null 2>&1 || true
+else
+  check "device-http-transport" PASS "skipped: no loopback proxy reachable host-side (standalone pilot without Worker)"
+fi
+
 finish
