@@ -1,5 +1,5 @@
-/// Layout helpers, menu photos and the order line, built on
-/// Rakit tokens and widgets.
+/// Layout helpers, isolated menu photos and the order line, built on
+/// Rakit tokens and public controls.
 library;
 
 import 'package:flutter/material.dart';
@@ -16,6 +16,11 @@ String saleStorageMessage(RegisterController register) =>
     : register.syncEnabled
     ? 'Penjualan tersimpan di perangkat ini dan masuk antrean sinkronisasi.'
     : 'Penjualan tersimpan hanya di perangkat ini, meski ada internet.';
+
+String unitLabelFor(RegisterController register, String itemId) {
+  final item = register.catalog.where((i) => i.id == itemId).firstOrNull;
+  return item?.category == MenuCategory.food ? 'porsi' : 'gelas';
+}
 
 const railBreakpoint = 840.0;
 
@@ -66,8 +71,8 @@ class SyncBadge extends StatelessWidget {
   };
 }
 
-/// The catalog and ticket share the same bundled, square photograph.
-/// Rakit supplies the tile clip and the accessible product name.
+/// Isolated product photograph shared by menu cards and order lines.
+/// Decorative only so the surrounding control speaks the product once.
 class ProductArt extends StatelessWidget {
   const ProductArt(this.itemId, {super.key});
 
@@ -76,13 +81,14 @@ class ProductArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Image.asset(
     'assets/menu/$itemId.webp',
-    fit: BoxFit.cover,
+    fit: BoxFit.contain,
+    filterQuality: FilterQuality.medium,
     excludeFromSemantics: true,
   );
 }
 
-/// A line in the order: thumbnail, name, unit price, line total and Rakit's
-/// stepper, whose minus turns into delete at one.
+/// A line in the order ticket: isolated thumbnail, name, right-aligned line
+/// amount, unit price per gelas/porsi, pill stepper and per-line remove.
 class OrderLine extends StatelessWidget {
   const OrderLine({super.key, required this.line});
 
@@ -93,18 +99,74 @@ class OrderLine extends StatelessWidget {
     final register = RegisterScope.of(context);
     final theme = PaymentTheme.of(context);
     final type = PaymentType.of(context);
+    final l10n = PaymentLocalizations.of(context);
     final gap = theme.space(PaymentSpace.block);
     final large = PaymentType.isLarge(context);
+    final unit = unitLabelFor(register, line.itemId);
+    final disabled = register.saving;
+
+    final pillStepper = DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.surfaceMuted,
+        borderRadius: theme.tagBorderRadius,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PaymentIconButton(
+            key: Key('ticket-dec-${line.itemId}'),
+            icon: Icons.remove,
+            tooltip: l10n.decreaseQuantity(line.name),
+            onPressed: disabled ? null : () => register.decrement(line.itemId),
+          ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 28),
+            child: Semantics(
+              container: true,
+              label: l10n.quantityValue(line.name, line.quantity),
+              liveRegion: true,
+              excludeSemantics: true,
+              child: Text(
+                '${line.quantity}',
+                textAlign: TextAlign.center,
+                style: type.tabular(type.heading),
+              ),
+            ),
+          ),
+          PaymentIconButton(
+            key: Key('ticket-inc-${line.itemId}'),
+            icon: Icons.add,
+            tooltip: l10n.increaseQuantity(line.name),
+            onPressed: disabled || line.quantity >= maxLineQuantity
+                ? null
+                : () => register.add(line.itemId),
+          ),
+        ],
+      ),
+    );
+
+    final removeButton = PaymentIconButton(
+      key: Key('remove-${line.itemId}'),
+      icon: Icons.delete_outline,
+      tooltip: l10n.removeItem(line.name),
+      onPressed: disabled ? null : () => register.removeLine(line.itemId),
+    );
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (!large) ...[
-          ClipRRect(
-            borderRadius: theme.controlBorderRadius,
-            child: SizedBox.square(
-              dimension: isTablet(context) ? 64 : 56,
-              child: ProductArt(line.itemId),
+          Container(
+            width: isTablet(context) ? 56 : 52,
+            height: isTablet(context) ? 56 : 52,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: theme.surface,
+              borderRadius: theme.controlBorderRadius,
+              border: Border.all(color: theme.outline),
             ),
+            clipBehavior: Clip.antiAlias,
+            child: ProductArt(line.itemId),
           ),
           SizedBox(width: gap),
         ],
@@ -112,36 +174,34 @@ class OrderLine extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                line.name,
-                style: type.label.copyWith(fontWeight: FontWeight.w600),
-              ),
-              SizedBox(height: theme.space(PaymentSpace.inline)),
-              Text(
-                '${line.quantity} × ${rupiah(line.unitPriceIdr)}',
-                style: type.tabular(type.caption),
-              ),
-              SizedBox(height: theme.space(PaymentSpace.inline)),
-              OverflowBar(
-                alignment: MainAxisAlignment.spaceBetween,
-                overflowAlignment: OverflowBarAlignment.end,
-                spacing: theme.space(PaymentSpace.related),
-                overflowSpacing: theme.space(PaymentSpace.inline),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  PaymentQuantityStepper(
-                    value: line.quantity,
-                    max: maxLineQuantity,
-                    itemLabel: line.name,
-                    onChanged: (next) => next > line.quantity
-                        ? register.add(line.itemId)
-                        : register.decrement(line.itemId),
-                    onRemove: () => register.decrement(line.itemId),
+                  Expanded(
+                    child: Text(
+                      line.name,
+                      style: type.label.copyWith(fontWeight: FontWeight.w600),
+                    ),
                   ),
+                  SizedBox(width: theme.space(PaymentSpace.related)),
                   AmountText(
                     Money.idr(line.totalIdr),
                     variant: AmountTextVariant.total,
                   ),
                 ],
+              ),
+              SizedBox(height: theme.space(PaymentSpace.inline)),
+              Text(
+                '${rupiah(line.unitPriceIdr)} / $unit',
+                style: type.tabular(type.caption),
+              ),
+              SizedBox(height: theme.space(PaymentSpace.related)),
+              OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                overflowAlignment: OverflowBarAlignment.end,
+                spacing: theme.space(PaymentSpace.related),
+                overflowSpacing: theme.space(PaymentSpace.inline),
+                children: [pillStepper, removeButton],
               ),
             ],
           ),

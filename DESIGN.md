@@ -1,54 +1,62 @@
-# Coffeeshop register design: espresso and black
+# Coffeeshop register design: cool canvas, dark rail and indigo actions
 
-The register uses a near-white canvas, square product photos, a white order ticket and near-black actions. Color identifies status. The photo, price and quantity tell the cashier what is in the order. This file describes the Flutter register in `apps/pos`. The earlier prototype at `docs/prototypes/espresso.html` predates the photo grid.
+The register uses a cool off-white canvas (`#F2F3F8`), white rounded cards, isolated product photos, a dark icon rail (`#202022`), a floating white order ticket, and indigo actions (`#354CC0`). Color identifies primary actions and status. The isolated photo, muted price and inline stepper tell the cashier what is in the order. This file describes the Flutter register in `apps/pos`.
 
 ## Rules an agent follows
 
-1. Use a token from this file, by name. Never type a new color, size, radius or duration in a widget. If a value is missing, add a token here first, with its OKLCH value and contrast check.
-2. Read colors from `PaymentTheme.of(context)` (`theme.accent`, `theme.surface` …) inside Rakit-styled widgets. Use `Palette` only for values Rakit has no field for (`Palette.actionRaised`, `Palette.onActionMuted`).
-3. There is exactly one primary action color: `action`, near-black. Primary buttons, the selected category chip, the selected tile outline and the tile's "+" use it. Selected counts are dark text on `surface`, not another filled action. The stepper uses muted controls and reserves `danger` for removing the last item.
+1. Use a token from this file, by name. Never type a new color, size, radius or duration in a widget. If a value is missing, add a token here first with its contrast check.
+2. Read colors from `PaymentTheme.of(context)` (`theme.accent`, `theme.surface`, …) inside Rakit-styled widgets. Use `Palette` only for values Rakit has no field for (`Palette.rail`, `Palette.railRaised`, `Palette.railIcon`, `Palette.railIconActive`, `Palette.railLogo`, `Palette.actionTint`, `Palette.onActionTint`, `Palette.chipSelected`).
+3. There is one primary action color: `action` (`#354CC0`), used for primary buttons, the outlined `+ Tambah` control, and the solid inline card stepper. The active category chip uses `chipSelected` (`#242424`) with white text. Status uses `Tones`.
 4. Status is never conveyed by color alone: every pill has an icon and a word.
-5. Prefer a Rakit widget to a local one. The table in [Rakit mapping](#every-token-maps-to-a-rakit-setting) says which setting carries each token; `docs/rakit-gaps.md` lists what Rakit cannot do yet. Never patch a Rakit problem here: file a `from-pos` issue and mark any workaround `// TODO(rakit#<issue>)`.
+5. Prefer a Rakit widget to a local one. The table in [Rakit mapping](#every-token-maps-to-a-rakit-setting) says which setting carries each token; `docs/rakit-gaps.md` lists what Rakit cannot do yet. Never patch a Rakit problem here: document the gap with evidence and file a `from-pos` issue.
 
 Use published Rakit components in real register flows. The current public API comes from upstream Git revision `c88a575` after v0.12.1. POS owns layout and cashier state. Rakit owns component behavior, theming, semantics and motion. Exercise both together across phone and tablet sizes, enlarged text and reduced motion. Keep a reproducible record of gaps in [Rakit UI gaps](docs/rakit-gaps.md). Avoid local clones, package patches and dependency overrides.
 
 ## Color
 
-All values are picked in OKLCH and converted to sRGB. Neutrals share hue 55–75 at chroma ≤ 0.01, so they read warm without looking beige. Contrast is WCAG 2 relative luminance, computed from the hex values below.
+Contrast is WCAG 2 relative luminance, computed from the sRGB hex values below.
 
-| Token | OKLCH | Hex | Use |
-| --- | --- | --- | --- |
-| `canvas` | 0.985 0.003 75 | `#FBFAF8` | Page behind everything: menu, rail, app bar |
-| `surface` | 1 0 0 | `#FFFFFF` | Cards, the order panel, sheets, action bar |
-| `surfaceMuted` | 0.938 0.004 75 | `#ECEAE8` | Grey area behind product art, category counts, neutral pills, nav indicator |
-| `outline` | 0.902 0.005 75 | `#E1DEDB` | Hairlines, card edges, product tile and category chip edges (decorative, 1.3:1) |
-| `border` | 0.640 0.008 65 | `#908B87` | Edges of inputs and secondary buttons (3.4:1 on surface) |
-| `ink` | 0.225 0.008 55 | `#1F1B18` | Text |
-| `muted` | 0.490 0.010 60 | `#655F5B` | Secondary text |
-| `action` | 0.209 0 0 | `#181818` | The one action color |
-| `onAction` | 0.985 0.003 75 | `#FBFAF8` | Text and icons on `action` |
-| `actionRaised` | 0.320 0.010 55 | `#37322E` | A raised block on `action` (launch mark) |
-| `onActionMuted` | 0.760 0.010 65 | `#B6B0AB` | Secondary text on `action` |
-| `success` / tint | 0.470 0.100 150 / 0.950 0.035 150 | `#296A3B` / `#DFF6E2` | Synced, online |
-| `warning` / tint | 0.500 0.105 65 / 0.955 0.040 80 | `#8B5511` / `#FFEED3` | Saved on device, offline, pending |
-| `danger` / tint | 0.500 0.165 27 / 0.945 0.024 25 | `#AE2E2A` / `#FDE7E5` | Failed save, needs attention |
-| `info` / tint | 0.480 0.090 250 / 0.950 0.020 250 | `#32618E` / `#E5F0FC` | Syncing, notices |
+| Token | Hex | Use |
+| --- | --- | --- |
+| `canvas` | `#F2F3F8` | Page behind everything: menu, top bar, checkout, history, demo |
+| `surface` | `#FFFFFF` | Menu cards, floating order ticket, search field, sheets, white sections |
+| `surfaceMuted` | `#F3F4F8` | Ticket thumbnail frame, pill stepper background, neutral badges |
+| `outline` | `#E4E5EC` | Hairlines, card edges, resting search border (decorative) |
+| `border` | `#7A7C8C` | Edges of inputs and secondary buttons (4.1:1 on surface) |
+| `ink` | `#19191B` | Primary text |
+| `muted` | `#54535E` | Secondary text and muted prices |
+| `action` | `#354CC0` | Primary indigo action (`Bayar`, `+ Tambah` outline, solid card stepper) |
+| `onAction` | `#FFFFFF` | Text and icons on `action` and `chipSelected` |
+| `actionTint` | `#DDDFF7` | Operator avatar background (`KT`) and bottom-nav active pill |
+| `onActionTint` | `#2E398F` | Text on `actionTint` |
+| `rail` | `#202022` | Dark navigation rail and launch brand panel |
+| `railRaised` | `#2C2D33` | Raised coffee mark container on `rail` |
+| `railIcon` | `#BBBCC3` | Inactive rail icons and muted text on `rail` |
+| `railIconActive` | `#FFFFFF` | Active rail icon, left active indicator bar, launch title |
+| `railLogo` | `#798AFF` | Coffee mark on `rail` |
+| `chipSelected` | `#242424` | Active category pill fill |
+| `success` / tint | `#296A3B` / `#DFF6E2` | Synced, online |
+| `warning` / tint | `#8B5511` / `#FFEED3` | Saved on device, offline, pending |
+| `danger` / tint | `#AE2E2A` / `#FDE7E5` | Failed save, needs attention |
+| `info` / tint | `#32618E` / `#E5F0FC` | Syncing, notices |
 
 ### Contrast checked
 
 | Pair | Ratio | Floor |
 | --- | --- | --- |
-| `ink` on `canvas` / `surface` / `surfaceMuted` | 16.4 / 17.1 / 14.3 | 4.5 |
-| `muted` on `canvas` / `surface` / `surfaceMuted` | 6.0 / 6.3 / 5.2 | 4.5 |
-| `onAction` on `action` | 17.0 | 4.5 |
-| `onActionMuted` on `action` | 8.3 | 4.5 |
-| `border` on `surface` | 3.4 | 3 (non-text) |
-| `success` / `warning` / `danger` / `info` on own tint | 5.7 / 5.4 / 5.5 / 5.6 | 4.5 |
-| Each status foreground on `surface` | ≥ 6.1 | 4.5 |
+| `ink` on `canvas` / `surface` / `surfaceMuted` | 15.8 / 17.5 / 15.9 | 4.5 |
+| `muted` on `canvas` / `surface` / `surfaceMuted` | 6.9 / 7.7 / 7.0 | 4.5 |
+| `onAction` on `action` | 7.3 | 4.5 |
+| `action` on `surface` | 7.3 | 4.5 |
+| `onActionTint` on `actionTint` | 7.9 | 4.5 |
+| `railIcon` on `rail` | 8.9 | 4.5 |
+| `railIconActive` on `rail` | 16.1 | 4.5 |
+| `railLogo` on `rail` | 5.8 | 4.5 |
+| `onAction` on `chipSelected` | 15.3 | 4.5 |
+| `border` on `surface` | 4.1 | 3 (non-text) |
+| `success` / `warning` / `danger` / `info` on own tint | ≥ 5.4 | 4.5 |
 
-`outline` (1.3:1) and `surface` on `canvas` (1.0:1) are decorative separation only. A card edge is never the only cue that something is a control: each product tile has a filled "+", chips and buttons are filled when selected or primary.
-
-Dark mode is out of scope for the demo. When it comes, mirror the neutrals and re-pick the tints per role on the same hues.
+Dark mode is out of scope for the demo.
 
 ## Type
 
@@ -58,26 +66,27 @@ Rakit's roles are the scale. `PaymentTheme.typeScaleByShortestSide` is `{600: 1.
 
 | Role | Phone | Tablet | Weight | Where |
 | --- | --- | --- | --- | --- |
-| `PosText.brand` | 18/24 | 18/24 | 800, −0.2 | Shop name in the app bar |
-| `PosText.panelTitle` | 18/24 | 22/28 | 700, −0.1 / −0.3 | "Pesanan" |
-| App bar title | 18/24 | 18/24 | 700 | Section name |
+| `PosText.brand` | 18/24 | 18/24 | 800, −0.2 | Compact brand headings |
+| `PosText.panelTitle` | 18/24 | 22/28 | 700, −0.2 / −0.4 | "Detail pesanan", section headers |
+| App bar title | 18/24 | 18/24 | 700 | Secondary routes |
 | `PaymentType.label` | 15/20 | 17/23 | 400–600 | Product names, chip labels, order lines |
-| `PaymentType.caption` | 13/18 | 15/21 | 400 | Unit price, metadata |
-| `AmountText` row / total | 15/20 · 20/28 | ×1.15 | 700 | Prices, line totals |
+| `PaymentType.caption` | 13/18 | 15/21 | 400 | Unit price (`/ gelas`, `/ porsi`), metadata |
+| `AmountText` row / total | 15/20 · 20/28 | ×1.15 | 400 / 700 | Muted card prices, bold line totals |
 | `PaymentType.display` | 32 | ×1.15 | 700 | Launch title |
 
-`PosText.panelTitle` drops to its phone size when the person has large text on (`armsLength`), so their scale does the job and words such as "Cappuccino" never break mid-word.
+`PosText.panelTitle` drops to its phone size when large text is active (`armsLength`), so the user's own scale does the work without mid-word breaks.
 
 ## Layout
 
-The reference tablet is 1280 x 800 dp at normal text size.
+The reference tablet is 1280 × 800 dp at normal text size.
 
-- **Navigation.** Use the labeled 88 dp rail from `AdaptiveNavShell` at 840 dp and wider or below 480 dp tall. Otherwise show the bottom bar. Set the sidebar breakpoint to infinity. The register app bar holds the shop name and sync status. Start the catalog with filters.
-- **Split.** At least 720 dp wide and 500 dp tall, reserve 340 dp for the white ticket and a 1 dp hairline at its leading edge. On smaller windows the order opens through **Lihat pesanan**.
-- **Filters.** Pin the horizontal `PaymentCategoryChips` strip at its natural height on windows at least 500 dp tall. On shorter windows it scrolls away. A category change reveals the first match and keeps the order. Reselecting a category, changing quantity or rotating preserves scroll position within the available range.
-- **Photo grid.** At default tablet scale allow four columns at 1280 dp, three at 1024 and two at 839 and 840. Reserve room for price and a 48 dp add target before choosing the column count. Target 220 dp tiles on tablets and 180 on phones, adjusted for text scale. Use `PaymentProductTile.gridExtent` with square media and two name lines. Short windows and large text use rows targeting at least 240 dp times text scale. Hide the photo when a row needs room for its label and controls.
-- **Photography.** Each catalog ID maps to a bundled 512 x 512 WebP under `assets/menu/`. Use the same ID on the ticket. Fill the square with `BoxFit.cover` and clip to the control radius. Keep photos decorative so the screen reader announces the product once.
-- **Ticket.** Show the item count once beside the heading and a quiet **Kosongkan** action. Separate items with hairlines. Place the name, quantity and unit price beside a 64 dp tablet or 56 dp phone thumbnail. Hide thumbnails at large text sizes. Place the stepper beside the right-aligned amount, letting the amount wrap below when necessary. The pinned action bar carries the total and **Bayar**.
+- **Navigation.** Show a dark icon rail (`#202022`, 76 dp at `>= 1100` dp and 64 dp otherwise) below the top status bar inset (keeping light `canvas` behind the system status bar so dark system clock/icons stay legible on both the register and launch screens) when width is at least 840 dp or height is below 480 dp. Place the indigo coffee mark at top, grid (`Kasir`) and receipt (`Riwayat`) below with a 4 dp white left active indicator and a visible white focus outline on keyboard focus, and `Demo` pinned to the bottom. On portrait phones and narrow tall windows show a white bottom navigation bar. Keep body scroll position, search focus and widget state stable across rotation with persistent `GlobalKey`s.
+- **Top bar.** On `Kasir`, show a white `PaymentTextField.search` (`Cari menu`, max width 420 dp, radius 14 dp) on the left and `SyncStatus` plus the `KT` / `Kasir tamu` / `Coffeeshop` operator badge on the right. Collapse the operator text below 820 dp content width and hide the operator badge below 600 dp or at large text so search and sync stay accessible.
+- **Split.** At least 720 dp wide and 500 dp tall, show the floating white rounded order ticket (`340` dp wide with `20` dp margin at `>= 1000` dp; `316` dp wide with `16` dp margin on narrower split tablets). On phones and short landscape windows the order opens as its own step through **Lihat pesanan**.
+- **Filters.** Pin a compact horizontal `PaymentCategoryChips` strip (`Semua menu`, `Kopi`, `Non-kopi`, `Makanan`, no counts, dark `#242424` active pill) when height is at least 500 dp; scroll away on shorter windows. Category or search changes jump catalog scroll to 0; retapping the active category preserves scroll position. Empty search results show `StateMessage` and a **Tampilkan semua menu** reset action.
+- **Menu grid.** Lazy `SliverGrid.builder` with extents sized from actual catalog names, constraints and font scale: 3 columns at 1280 dp (showing two complete rows including all 6 action buttons above the gesture inset), 2 columns on narrower tablets and phones, and a responsive row fallback (`SliverList`) on short screens (`< 500` dp) or large text (`>= 150%`). Each white rounded card shows an isolated `BoxFit.contain` product photo (108–132 dp), name, muted price, and a full-width 48 dp outlined indigo `+ Tambah` button swapping to a solid indigo inline `- / qty / +` stepper (capped at 99).
+- **Photography.** Each catalog ID maps to a bundled isolated WebP under `assets/menu/`. Use `BoxFit.contain` and `excludeFromSemantics: true` so the surrounding control announces the product once.
+- **Ticket.** Floating white rounded card titled **Detail pesanan** with a close (`×`) icon that opens a confirmation dialog before clearing. Each line shows a white rounded thumbnail with an `outline` hairline (hidden at large text), name, right-aligned line total, muted unit price (`Rp… / gelas` or `Rp… / porsi`), a `#F3F4F8` pill stepper (`- / qty / +`) and a per-line remove (`trash`) button. The footer shows **Jumlah item**, **Total**, and a full-width indigo **Bayar** button with a leading arrow (`→ Bayar` for now; see `docs/rakit-gaps.md`).
 
 ### Spacing
 
@@ -86,78 +95,64 @@ Rakit's roles on an 8 dp base, through `theme.space(PaymentSpace.<role>)` only.
 | Role | dp | Use here |
 | --- | --- | --- |
 | `inline` | 4 | Name → price, title → caption |
-| `related` | 8 | Between chips and in split catalog gutters under 410 dp of remaining width |
-| `block` | 12 | Tile padding, tile gap on a phone, thumbnail → text |
-| `group` | 16 | Ticket padding, tablet column gap, phone gutter |
-| `section` | 24 | Regular tablet gutter around the menu |
-
-Use two `group` spaces (32 dp) between tablet rows to separate controls from the pinned filters after scrolling.
+| `related` | 8 | Between chips, compact gutters, summary rows |
+| `block` | 12 | Card grid gap, card internal spacing, thumbnail → text |
+| `group` | 16 | Ticket padding, phone gutter, compact split margin |
+| `section` | 24 | Wide tablet catalog gutter, checkout/receipt card padding |
 
 ### Radius and elevation
 
 | Token | dp | Use |
 | --- | --- | --- |
-| `radius` | 16 | Cards and product tiles |
-| `controlRadius` | 12 | Standard buttons, thumbnails and inputs |
-| `tagRadius` | 999 | Badges, filter chips and the ticket action |
+| `radius` | 20 | Menu cards, floating order ticket, white section cards |
+| `controlRadius` | 12 | Buttons, inline card stepper, thumbnails, inputs |
+| `searchRadius` | 14 | Top search field (`PaymentFieldTheme`) |
+| `tagRadius` | 999 | Category pills, pill stepper, status badges |
 | `sheetRadius` | 24 | Sheets and side sheets |
 
-Scope `pillControls` to the category strip and ticket footer. It maps Rakit's control radius to the tag radius there.
-
-Elevation has one level, `cardShadow`, for white cards on the canvas: a 1 dp contact shadow (ink at 4%) and a 16 dp ambient one offset 6 dp (ink at 6%), always with the `outline` hairline. Nothing else casts a shadow.
+Elevation is minimal: `cardShadow` uses a subtle 1 dp contact shadow (`#19191B` at 3%) and a soft 12 dp ambient shadow (`#19191B` at 4%) paired with the `outline` hairline.
 
 ## Motion
 
-Motion confirms a cause; it never decorates. All of it comes from Rakit and goes still under reduced motion.
-
-| What | Motion | Source |
-| --- | --- | --- |
-| Tile press | Scale to 0.98 while held | `PaymentProductTile` (`PaymentPressScale.surface`) |
-| First add to an item | Count badge fades and scales in from 0.95; outline fades in | `PaymentProductTile` |
-| Chip press | Scale to 0.96 | `PaymentPressScale` |
-| New order line | Fades in and rises 8 dp, once | `PaymentEnterOnce` |
-| Change appears at checkout | Cross-fade | `PaymentMotion.fullWidthSwap` |
-| Next step (order, pay, receipt) | Fade-rise 8 dp in, fade back | `PaymentPageTransitionsBuilder` |
-| Category switch | Chip fill fades in 150 ms; the grid swaps at once | `PaymentCategoryChips` |
-| Stepper count | Instant | Done many times an hour |
-
-Durations are Rakit's: press 100 ms, quick 150 ms, enter 220 ms, exit 150 ms; enter uses ease-out. Do not add a duration or curve outside `PaymentMotion`.
+Motion confirms a cause; it never decorates. All of it comes from Rakit (`PaymentMotion`, `PaymentPressScale`, `PaymentEnterOnce`, `PaymentPageTransitionsBuilder`) and goes still under reduced motion (`MediaQuery.disableAnimations`).
 
 ## Every token maps to a Rakit setting
 
 | Token | Rakit / Flutter setting |
 | --- | --- |
 | `canvas` | `PaymentTheme.canvas`, `ThemeData.scaffoldBackgroundColor`, `AppBarTheme.backgroundColor` |
-| `surface` | `PaymentTheme.surface`, `ColorScheme.surface` |
-| `surfaceMuted` | `PaymentTheme.surfaceMuted`, `ColorScheme.surfaceContainerHigh(est)`, nav indicator colors |
+| `surface` | `PaymentTheme.surface`, `ColorScheme.surface`, `PaymentFieldTheme.fillColor` (search) |
+| `surfaceMuted` | `PaymentTheme.surfaceMuted`, `ColorScheme.surfaceContainerHigh(est)` |
 | `outline` | `PaymentTheme.outline` and `cardBorder`, `ColorScheme.outlineVariant`, `DividerThemeData.color` |
 | `border` | `PaymentTheme.copyWith(border:)`, `ColorScheme.outline` |
 | `ink` | `PaymentTheme.textPrimary`, `ColorScheme.onSurface` |
 | `muted` | `PaymentTheme.textSecondary`, `ColorScheme.onSurfaceVariant`, `PaymentTheme.neutral.foreground` |
 | `action` | `PaymentTheme.accent`, `ColorScheme.primary` |
 | `onAction` | `PaymentTheme.onAccent`, `ColorScheme.onPrimary` |
-| `actionRaised`, `onActionMuted` | None: `Palette` constants on the launch panel |
+| `rail`, `railRaised`, `railIcon`, `railIconActive`, `railLogo` | `Palette` constants on the dark rail and launch panel |
+| `actionTint`, `onActionTint` | `ColorScheme.primaryContainer` / `onPrimaryContainer`, `Palette` on operator avatar & bottom nav |
+| `chipSelected` | Scoped `PaymentTheme.accent` in `categoryChipTheme` for `PaymentCategoryChips` |
 | `success`, `warning`, `danger`, `info` + tints | `PaymentTheme.success/warning/danger/info` as `ToneColors(foreground, container)` |
-| Type family | `ThemeData.fontFamily` (every Rakit role inherits it) |
+| Type family | `ThemeData.fontFamily` (`PlusJakartaSans`) |
 | Tablet type scale | `PaymentTheme.typeScaleByShortestSide` = `{600: 1.15}` |
-| Amount weight | `PaymentTheme.amountWeight` = w700 |
-| Spacing roles | `PaymentTheme.spacing` = 8 (default), read with `space(PaymentSpace.*)` |
-| `radius`, `controlRadius`, `tagRadius`, `sheetRadius` | Same-named `PaymentTheme` fields |
-| `cardShadow` | None: a `BoxShadow` list in `theme.dart`, used through `cardDecoration` |
+| Amount weight | `PaymentTheme.amountWeight` = `w700` |
+| `radius`, `controlRadius`, `tagRadius`, `sheetRadius` | Same-named `PaymentTheme` fields (20 / 12 / 999 / 24) |
+| `searchRadius` | Scoped `PaymentFieldTheme.borderRadius` = `BorderRadius.circular(14)` |
 | Page transition | `PageTransitionsTheme` with `PaymentPageTransitionsBuilder` |
-| Breakpoints 840 / 720 | `AdaptiveNavShell.railBreakpoint` / `splitBreakpoint` (`railBreakpoint`, `splitBreakpoint` in `widgets.dart`) |
+| Breakpoints 840 / 720 | `railBreakpoint` / `splitBreakpoint` in `widgets.dart` |
 
 ## Which widget to use
 
 | Need | Use |
 | --- | --- |
-| A product in the menu | `PaymentProductTile` with `media: ProductArt(item.id)`, `mediaAspectRatio` and `onAdd`, rows sized by `gridExtent` |
-| Change a line's quantity or remove it | `PaymentQuantityStepper` with `onRemove` |
+| Search menu | `PaymentTextField.search` scoped with `searchFieldTheme` |
+| Category filter | `PaymentCategoryChips` (no counts) scoped with `categoryChipTheme` |
+| Menu card controls | `PaymentButton` (outlined indigo `+ Tambah`) + `PaymentIconButton` (solid indigo inline stepper) |
+| Ticket line controls | `PaymentIconButton` (pill stepper + per-line trash) + `AmountText` + `PaymentEnterOnce` |
 | A sale's sync state | `SyncBadge` → `PaymentSyncBadge` |
 | Quick cash amounts | `PaymentAmountChoice` |
-| A new order line appearing | `PaymentEnterOnce` |
-| Category filter | `PaymentCategoryChips` with counts |
 | App-bar sync status | `PaymentSyncBadge.connection` with `onPressed` (`SyncStatus`) |
-| An empty panel | `StateMessage` with `layout: StateMessageLayout.stacked` |
+| An empty panel or empty search | `StateMessage` with `layout: StateMessageLayout.stacked` |
 | A summary beside the action bar | `PaymentSummary(showHeadline: false)` |
 | A receipt whose status shows elsewhere | `PaymentReceipt(showStatus: false)` |
+| History list | `PaymentCollection` + `PaymentRecordCard(openWholeCard: true)` |

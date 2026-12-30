@@ -6,6 +6,36 @@ The rule: POS never patches, forks or copies Rakit code. Each Rakit problem gets
 
 ## On Rakit main `c88a575` (after 0.12.1)
 
+### `AdaptiveNavShell` rail slot and theme limits
+
+Reproduced on `rakit_ui` Git revision `c88a5753b07f7e3eec8e7a698b11ed8f3969978e` (`lib/src/navigation/navigation.dart`). The tablet register shell needs a full-height 64–76 dp dark icon rail (`#202022`) beside the top search bar, with a top brand mark (`Icons.coffee_outlined` in `#798AFF`), primary destinations (`Kasir`, `Riwayat`) with a 4 dp white left active bar, and a bottom-pinned destination (`Demo`).
+
+Expected: `AdaptiveNavShell` allows configuring rail width, rail surface/foreground theme, top brand header, bottom-pinned footer destination, start-edge active indicator, and `appBarPlacement: content` (or header inside content column) while the rail is active.
+
+Actual: When `compactNavigation == AdaptiveNavCompactNavigation.bar` and `breakpoint == double.infinity`, `_AdaptiveNavShellState` forces `placement = AdaptiveNavAppBarPlacement.full` (app bar spans above the rail) and renders `_NavRail` with a hardcoded `width: 88` and `ColoredBox(color: theme.surface)`. `_NavRail` ignores `sidebarHeader` and `sidebarFooter`, renders every item in a single `ListView` with stacked icon-over-label `_NavDestination` cells and a muted pill indicator, and offers no rail color/width/slot parameters.
+
+POS composition: `apps/pos/lib/ui/register_shell.dart` composes the dark rail, white bottom navigation bar, persistent body `GlobalKey`, and top bar using public Rakit primitives (`PaymentPressScale`, `PaymentTextField.search`, `PaymentSyncBadge`, `PaymentTheme`, `PaymentType`, `PaymentLocalizations`). Upstream `from-pos` issue pending filing.
+
+### `PaymentProductTile` has no full-width footer / inline stepper slot
+
+Reproduced on `rakit_ui` Git revision `c88a5753b07f7e3eec8e7a698b11ed8f3969978e` (`lib/src/commerce/commerce.dart`). The cashier menu cards show an isolated product photo (`BoxFit.contain`), product name, muted price, and a full-width 48 dp footer control that swaps between an outlined indigo `+ Tambah` button and a solid indigo inline `- / quantity / +` stepper.
+
+Expected: `PaymentProductTile` exposes a full-width footer action slot (or inline stepper mode) and optional `BoxFit` / transparent media container without forcing a top-right count badge and a 36 dp circular `+` button beside the price.
+
+Actual: `PaymentProductTile` hardcodes `_AddButton` (a 36 dp circular `IconButton` on the price row) and `_CountBadge` (in the media corner), paints `tint ?? theme.surfaceMuted` behind `media`, and offers no footer slot or inline decrement/stepper control.
+
+POS composition: `apps/pos/lib/ui/menu_screen.dart` composes `_MenuGridCard` / `_MenuRowCard` from public Rakit controls (`PaymentButton`, `PaymentIconButton`, `AmountText`, `PaymentTheme`, `PaymentType`, `PaymentLocalizations`) without cloning kit internals. Upstream `from-pos` issue pending filing.
+
+### `PaymentButton` has no trailing icon placement
+
+Reproduced on `rakit_ui` Git revision `c88a5753b07f7e3eec8e7a698b11ed8f3969978e` (`lib/src/controls/buttons.dart`). The ticket's primary **Bayar** CTA in the `2-kasir.html` design places a forward arrow after the label (`Bayar →`).
+
+Expected: `PaymentButton` supports placing `icon` at the trailing end of the label (for example via an icon-alignment parameter) while keeping Rakit's press scale, focus ring, loading state and sizing.
+
+Actual: `PaymentButton` always renders `icon` on the leading side (`→ Bayar`) and exposes no trailing-icon parameter.
+
+POS usage: `apps/pos/lib/ui/menu_screen.dart` keeps `PaymentButton(label: 'Bayar', icon: Icons.arrow_forward)` with the leading arrow rather than cloning button internals. Upstream `from-pos` issue pending filing.
+
 ### Category labels briefly blend into the chip fill
 
 Reproduced with Flutter 3.44.6 and `rakit_ui` Git revision `c88a5753b07f7e3eec8e7a698b11ed8f3969978e`. A cashier switching from **Semua** to **Makanan** should be able to read both labels throughout the change. The label colors switch immediately while the fills animate from the previous selection. This also occurs outside the POS scroll layout.

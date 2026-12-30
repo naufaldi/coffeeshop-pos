@@ -75,19 +75,40 @@ void main() {
   }
 
   /// The order beside the menu: both lines, their quantities and Pay.
-  void expectOrderBesideMenu() {
+  Future<void> expectOrderBesideMenu(WidgetTester tester) async {
     expect(find.byKey(const Key('open-cart')), findsNothing);
     final cart = find.byType(CartPanel);
     expect(cart, findsOneWidget);
+    final cartScroll = find
+        .descendant(of: cart, matching: find.byType(Scrollable))
+        .first;
+    final coffeeLine = find.descendant(
+      of: cart,
+      matching: find.byKey(const ValueKey('es-kopi-susu')),
+    );
+    await tester.scrollUntilVisible(coffeeLine, -120, scrollable: cartScroll);
     expect(
-      find.descendant(of: cart, matching: find.text('2 × Rp18.000')),
+      find.descendant(of: coffeeLine, matching: find.text('Rp18.000 / gelas')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: cart, matching: find.text('1 × Rp12.000')),
+      find.descendant(of: coffeeLine, matching: find.text('2')),
       findsOneWidget,
     );
-    expect(find.text('3 item'), findsOneWidget);
+    final toastLine = find.descendant(
+      of: cart,
+      matching: find.byKey(const ValueKey('roti-bakar-cokelat')),
+    );
+    await tester.scrollUntilVisible(toastLine, 120, scrollable: cartScroll);
+    expect(
+      find.descendant(of: toastLine, matching: find.text('Rp12.000 / porsi')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: toastLine, matching: find.text('1')),
+      findsOneWidget,
+    );
+    expect(tester.widget<Text>(find.byKey(const Key('cart-count'))).data, '3');
     expect(find.byKey(const Key('pay-cash')), findsOneWidget);
   }
 
@@ -103,11 +124,11 @@ void main() {
       final semantics = tester.ensureSemantics();
       await launch(tester, landscape, scale);
       await ringUp(tester);
-      expectOrderBesideMenu();
+      await expectOrderBesideMenu(tester);
       await expectTargets(tester);
 
       await resize(tester, portrait);
-      expectOrderBesideMenu();
+      await expectOrderBesideMenu(tester);
       await expectTargets(tester);
 
       // Into checkout upright, pick cash, then turn back to landscape.

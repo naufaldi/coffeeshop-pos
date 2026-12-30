@@ -69,7 +69,7 @@ Future<void> _selectFood(WidgetTester tester) async {
   await tester.pumpAndSettle();
   expect(
     tester.getSemantics(food),
-    isSemantics(isChecked: true, label: 'Makanan, 3 item'),
+    isSemantics(isChecked: true, label: 'Makanan'),
   );
 }
 
@@ -82,6 +82,7 @@ void main() {
       addTearDown(store.db.close);
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
       Future<void> tap(Finder target) async {
         await tester.ensureVisible(target);
         await tester.pumpAndSettle();
@@ -159,7 +160,7 @@ void main() {
       await _ringUpP2Order(tester);
       if (phone) await tap(find.byKey(const Key('open-cart')));
 
-      final clear = find.text('Kosongkan');
+      final clear = find.byKey(const Key('clear-cart'));
       for (final dismiss in ['back', 'cancel', 'enter']) {
         expect(clear, findsOneWidget);
         await tap(clear);
@@ -175,13 +176,28 @@ void main() {
           await tap(find.text('Batal'));
         }
         expect(find.text('Kosongkan pesanan?'), findsNothing);
-        expect(find.text('2 × Rp18.000'), findsOneWidget);
-        expect(find.text('1 × Rp12.000'), findsOneWidget);
+        expect(find.text('Rp18.000 / gelas'), findsOneWidget);
+        expect(find.text('Rp12.000 / porsi'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('es-kopi-susu')),
+            matching: find.text('2'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('roti-bakar-cokelat')),
+            matching: find.text('1'),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('Rp48.000'), findsWidgets);
       }
 
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
       await tap(clear);
       await tap(find.text('Hapus'));
@@ -489,33 +505,35 @@ void main() {
     tester,
   ) async {
     await _launch(tester, const Size(1280, 800));
-    final tile = find.byKey(const Key('add-es-kopi-susu'));
-    final register = RegisterScope.of(tester.element(tile));
+    final add = find.byKey(const Key('add-es-kopi-susu'));
+    final register = RegisterScope.of(tester.element(add));
     for (var i = 0; i < 98; i++) {
       register.add('es-kopi-susu');
     }
     await tester.pumpAndSettle();
-    final plus = find.descendant(of: tile, matching: find.byIcon(Icons.add));
-    final stepper = find.descendant(
-      of: find.byType(PaymentQuantityStepper),
-      matching: find.byIcon(Icons.add),
-    );
-    await tester.tap(plus);
+    final ticketPlus = find.byKey(const Key('ticket-inc-es-kopi-susu'));
+    await tester.tap(add);
     await tester.pumpAndSettle();
-    expect(find.text('99 item'), findsOneWidget);
-    for (final target in [tile, plus, stepper]) {
+    expect(tester.widget<Text>(find.byKey(const Key('cart-count'))).data, '99');
+    for (final target in [add, ticketPlus]) {
       await tester.tap(target, warnIfMissed: false);
       await tester.pumpAndSettle();
-      expect(find.text('99 item'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('cart-count'))).data,
+        '99',
+      );
     }
-    await tester.tap(find.byTooltip('Kurangi Es Kopi Susu'));
+    await tester.tap(find.byKey(const Key('ticket-dec-es-kopi-susu')));
     await tester.pumpAndSettle();
-    expect(find.text('98 item'), findsOneWidget);
-    await tester.tap(stepper);
+    expect(tester.widget<Text>(find.byKey(const Key('cart-count'))).data, '98');
+    await tester.tap(ticketPlus);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('add-kopi-tubruk')));
     await tester.pumpAndSettle();
-    expect(find.text('100 item'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('cart-count'))).data,
+      '100',
+    );
     expect(find.text('Rp1.792.000'), findsWidgets);
   });
 
@@ -646,16 +664,23 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpAndSettle();
+      await tester.pumpAndSettle();
       final coffee = find.byKey(const Key('add-es-kopi-susu'));
       await tester.tap(coffee);
       await tester.pumpAndSettle();
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -420));
       await tester.pumpAndSettle();
       expect(coffee.hitTestable(), findsNothing);
-      final catalog = Scrollable.of(
-        tester.element(find.byKey(const Key('categories'))),
-        axis: Axis.vertical,
-      ).position;
+      final catalog = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(CustomScrollView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
       final offset = catalog.pixels;
       await tester.tap(find.byKey(const Key('category-all')));
       await tester.pumpAndSettle();
@@ -680,7 +705,7 @@ void main() {
     await _ringUpP2Order(tester);
     expect(find.byKey(const Key('open-cart')), findsNothing);
     expect(find.byKey(const Key('pay-cash')), findsOneWidget);
-    expect(find.text('Pesanan'), findsOneWidget);
+    expect(find.text('Detail pesanan'), findsOneWidget);
 
     expect(find.text('Subtotal'), findsNothing);
     for (final id in ['es-kopi-susu', 'roti-bakar-cokelat']) {
@@ -693,27 +718,26 @@ void main() {
         findsOneWidget,
       );
     }
-    final toast = find.byKey(const Key('add-roti-bakar-cokelat'));
+    final toast = find.byKey(const Key('card-roti-bakar-cokelat'));
     final image = find.descendant(
       of: toast,
       matching: find.image(
         const AssetImage('assets/menu/roti-bakar-cokelat.webp'),
       ),
     );
-    expect(tester.widget<Image>(image).fit, BoxFit.cover);
-    expect(tester.getSize(image).aspectRatio, closeTo(1, 0.01));
+    expect(tester.widget<Image>(image).fit, BoxFit.contain);
     await _selectFood(tester);
     expect(find.byKey(const Key('add-es-kopi-susu')), findsNothing);
     expect(
       find.byKey(const Key('add-roti-bakar-cokelat')).hitTestable(),
       findsOneWidget,
     );
-    expect(find.text('3 item'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('cart-count'))).data, '3');
 
-    // At one, the stepper's minus is a delete that drops the line.
-    await tester.tap(find.byTooltip('Hapus Roti Bakar Cokelat'));
+    // Per-line trash removes the line from the ticket.
+    await tester.tap(find.byKey(const Key('remove-roti-bakar-cokelat')));
     await tester.pumpAndSettle();
-    expect(find.text('2 item'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('cart-count'))).data, '2');
     expect(find.text('Roti Bakar Cokelat'), findsOneWidget);
   });
 }
