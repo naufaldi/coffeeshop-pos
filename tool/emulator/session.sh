@@ -90,12 +90,12 @@ d1_check_count() { # <name> <sql-returning-one-count> <expected>
 # ---------- device helpers ----------
 
 enter_guest() {
-  if find_tap "Semua" --contains >/dev/null 2>&1; then return 0; fi
+  if find_tap "Semua, 10 item" >/dev/null 2>&1; then return 0; fi
   tap_label "Coba Coffeeshop" || return 1
   settle 2
   local deadline=$((SECONDS + 30))
   while [[ $SECONDS -lt $deadline ]]; do
-    find_tap "Semua" --contains >/dev/null 2>&1 && return 0
+    find_tap "Semua, 10 item" >/dev/null 2>&1 && return 0
     sleep 2
   done
   return 1
