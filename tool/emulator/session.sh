@@ -204,7 +204,9 @@ open_sync_sheet() {
   # budget remains instead of probe-then-tap: whichever label is current
   # when its turn comes opens the sheet. A visible sheet title means the
   # sheet is already open, so never tap candidates from inside it.
-  if find_tap "Status sinkronisasi" --contains >/dev/null 2>&1; then
+  # Exact title only: the app-bar badge desc is 'Status sinkronisasi: ...'
+  # (with suffix), so a contains check would false-match the closed state.
+  if find_tap "Status sinkronisasi" >/dev/null 2>&1; then
     return 0
   fi
   local q
@@ -213,7 +215,7 @@ open_sync_sheet() {
       break
     fi
   done
-  wait_label "Status sinkronisasi" 30
+  wait_text "Status sinkronisasi" 30
 }
 
 sync_now_from_sheet() {
