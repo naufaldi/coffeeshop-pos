@@ -109,7 +109,7 @@ export class Store extends Context.Service<
       readonly revokedCreatedBefore: number
       readonly limit: number
     }) => Effect.Effect<number, Unavailable>
-    /** Sets `revokedAt` once when the digest matches. */
+    /** Sets `revokedAt` once when the digest matches and the sandbox is still live at `now`. */
     readonly revokeSandbox: (
       sandboxId: string,
       capabilityDigest: string,

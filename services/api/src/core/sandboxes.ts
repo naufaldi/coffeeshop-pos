@@ -115,10 +115,16 @@ export const bootstrap = Effect.fn("bootstrap")(function* (
   return { created: stored.sandboxId === sandboxId, sandbox: view(stored) }
 })
 
-/** Reset: revokes the sandbox. Repeating it, or revoking an expired one, also succeeds. */
+/**
+ * Reset: revokes a live sandbox. Repeating it after a successful reset also
+ * succeeds without changing the first revocation time; an expired sandbox
+ * that was never revoked is refused and left unchanged.
+ */
 export const revoke = Effect.fn("revoke")(function* (sandboxId: string, capability: string) {
   const record = yield* authenticate(sandboxId, capability)
+  if (record.revokedAt !== null) return
   const now = yield* (yield* WallClock).now
+  yield* requireLive(record, now)
   yield* (yield* Store).revokeSandbox(sandboxId, record.capabilityDigest, now)
 })
 

@@ -65,7 +65,7 @@ The legacy `cash-sales:sync` endpoint continues to accept cash only. On `sales:s
 
 ### `DELETE /v1/sandboxes/{sandboxId}` — reset
 
-`204`, also when already revoked or expired. Afterwards uploads get `410 sandbox_revoked` and the old `bootstrapId` cannot reopen the sandbox.
+`204` when the sandbox is live, and again when it was already revoked (the first revocation time is kept). An expired sandbox that was never revoked gets `410 sandbox_expired` and is left unchanged; after it is purged the request gets `401 unauthorized`. Afterwards uploads get `410 sandbox_revoked` and the old `bootstrapId` cannot reopen the sandbox.
 
 ### Errors
 
