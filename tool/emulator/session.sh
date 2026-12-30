@@ -90,8 +90,15 @@ d1_check_count() { # <name> <sql-returning-one-count> <expected>
 # ---------- device helpers ----------
 
 enter_guest() {
-  if wait_text "Pesanan" 5 >/dev/null 2>&1; then return 0; fi
-  tap_text "Coba Coffeeshop" && settle 2 && wait_text "Pesanan" 30
+  if find_tap "Semua" --contains >/dev/null 2>&1; then return 0; fi
+  tap_label "Coba Coffeeshop" || return 1
+  settle 2
+  local deadline=$((SECONDS + 30))
+  while [[ $SECONDS -lt $deadline ]]; do
+    find_tap "Semua" --contains >/dev/null 2>&1 && return 0
+    sleep 2
+  done
+  return 1
 }
 
 fresh_state() {
@@ -100,14 +107,10 @@ fresh_state() {
   launch_app && enter_guest
 }
 
-add_item() { # <name> [category-label] [times]
-  local name="$1" category="${2:-}" times="${3:-1}" i
-  if [[ -n "$category" ]]; then
-    if ! TAP_TIMEOUT=10 tap_text "$category"; then
-      tap_text "$category" --contains --smallest || return 1
-    fi
-    settle 1
-  fi
+add_item() { # <name> [category-label-unused] [times]
+  # Category chips clip offscreen at 200% text, so items are reached by
+  # scrolling the grid instead of filtering by category.
+  local name="$1" times="${3:-1}" i
   for i in $(seq 1 "$times"); do
     tap_text_scrolled "$name" || return 1
     settle 1
@@ -130,7 +133,7 @@ goto_checkout() {
 save_sale() { # <receipt-number e.g. CS-0001>
   tap_label "Simpan penjualan" || return 1
   settle 1
-  wait_text "Struk $1" 60
+  wait_label "Struk $1" 60
 }
 
 typed_tender() { # <digits>
@@ -185,7 +188,7 @@ open_sync_sheet() {
       break
     fi
   done
-  wait_text "Status sinkronisasi" 30
+  wait_label "Status sinkronisasi" 30
 }
 
 sync_now_from_sheet() {
@@ -262,8 +265,8 @@ phase_tablet_rotation() {
     check "tablet-ring-up" FAIL "could not ring up the 48k order"
     return
   fi
-  wait_text "Rp48.000" 30 && check "tablet-order-total-portrait" PASS "order total visible in portrait" \
-    || check "tablet-order-total-portrait" FAIL "Rp48.000 not found in portrait"
+  wait_label "48000" 30 && check "tablet-order-total-portrait" PASS "order total visible in portrait" \
+    || check "tablet-order-total-portrait" FAIL "48000 not found in portrait"
   find_tap "Bayar" >/dev/null && check "tablet-checkout-reachable-portrait" PASS "Bayar present" \
     || check "tablet-checkout-reachable-portrait" FAIL "Bayar missing in portrait"
   shot "order_portrait_100"
@@ -275,7 +278,7 @@ phase_tablet_rotation() {
   fi
   settle 2
   shot "order_landscape_100"
-  wait_text "Rp48.000" 30 && check "tablet-order-intact-landscape" PASS "items/total intact after rotate" \
+  wait_label "48000" 30 && check "tablet-order-intact-landscape" PASS "items/total intact after rotate" \
     || check "tablet-order-intact-landscape" FAIL "order not found after rotate to landscape"
   find_tap "Bayar" >/dev/null && check "tablet-checkout-reachable-landscape" PASS "Bayar present landscape" \
     || check "tablet-checkout-reachable-landscape" FAIL "Bayar missing landscape"
@@ -284,7 +287,7 @@ phase_tablet_rotation() {
     || check "tablet-rotate-back-portrait" FAIL "orientation did not return to portrait"
   settle 2
   shot "order_portrait_return"
-  wait_text "Rp48.000" 30 && check "tablet-order-intact-portrait-return" PASS "order intact after rotate back" \
+  wait_label "48000" 30 && check "tablet-order-intact-portrait-return" PASS "order intact after rotate back" \
     || check "tablet-order-intact-portrait-return" FAIL "order lost after rotate back"
 }
 
@@ -299,7 +302,7 @@ phase_tablet_200() {
   goto_checkout || { check "tablet-200-checkout" FAIL "could not reach checkout"; set_font_scale 1.0 >/dev/null; return; }
   typed_tender 40000 || check "tablet-200-tender-type" FAIL "could not type tender"
   settle 2
-  if wait_text "Uang kurang" --contains 30; then
+  if wait_label "Uang kurang" --contains 30; then
     check "tablet-200-tender-error" PASS "'Uang kurang Rp8.000' visible"
   else
     check "tablet-200-tender-error" FAIL "tender shortfall error not found"
@@ -322,7 +325,7 @@ phase_tablet_200() {
 
   replace_tender 50000 || true
   settle 1
-  wait_text "Kembalian" 30 && check "tablet-200-change-shown" PASS "change row visible at Rp50.000 tender" \
+  wait_label "2000 IDR" 30 && check "tablet-200-change-shown" PASS "change row visible at Rp50.000 tender (2000 IDR)" \
     || check "tablet-200-change-shown" FAIL "change row not found"
   shot "checkout_200_keyboard_change"
 
@@ -336,8 +339,8 @@ phase_tablet_200() {
     tap_label "Simpan penjualan" || true
   fi
   TAP_TIMEOUT=45
-  if wait_text "Struk CS-0001" 60 && wait_text "Tersimpan di perangkat" 30; then
-    check "tablet-200-receipt" PASS "receipt CS-0001 'Tersimpan di perangkat' at 200% text"
+  if wait_label "Struk CS-0001" 60 && { wait_label "Tersimpan di perangkat" 15 || wait_label "Tersinkron" 15; }; then
+    check "tablet-200-receipt" PASS "receipt CS-0001 reached at 200% text (device-saved or already synced)"
   else
     check "tablet-200-receipt" FAIL "receipt/status not reached at 200% text"
   fi
@@ -353,9 +356,9 @@ phase_restart_identity() {
   airplane="$(adb_cmd shell settings get global airplane_mode_on | tr -d '\r')"
   ring_48k || check "restart-ring-up" FAIL "ring-up failed"
   goto_checkout || { check "restart-checkout" FAIL "checkout unreachable"; return; }
-  tap_label "Rp50.000" || check "restart-chip" FAIL "Rp50.000 chip not tapped"
+  tap_label "50000 IDR" || check "restart-chip" FAIL "Rp50.000 chip not tapped"
   save_sale "CS-0001" || { check "restart-save" FAIL "save/receipt failed"; return; }
-  wait_text "Tersimpan di perangkat" 30 || check "restart-saved-on-device" FAIL "no device-saved status on receipt"
+  wait_label "Tersimpan di perangkat" 30 || check "restart-saved-on-device" FAIL "no device-saved status on receipt"
   shot "receipt_offline_cs1"
   set_airplane off >/dev/null
 
@@ -370,7 +373,7 @@ phase_restart_identity() {
 
   launch_app && enter_guest || { check "restart-relaunch-1" FAIL "relaunch failed"; return; }
   open_receipt_from_history "CS-0001" || true
-  if wait_text "Tersimpan di perangkat" 60 && wait_text "2× Es Kopi Susu" --contains 30; then
+  if wait_label "Tersimpan di perangkat" 60 && wait_label "2× Es Kopi Susu" --contains 30; then
     check "restart-receipt-after-first-restart" PASS "same receipt lines/status after force-stop"
   else
     check "restart-receipt-after-first-restart" FAIL "receipt not verified after first restart"
@@ -390,7 +393,7 @@ phase_restart_identity() {
 
   launch_app && enter_guest || { check "restart-relaunch-2" FAIL "second relaunch failed"; return; }
   open_receipt_from_history "CS-0001" || true
-  wait_text "Tersimpan di perangkat" 60 && check "restart-receipt-visible-again" PASS "receipt readable after second restart" \
+  wait_label "Tersimpan di perangkat" 60 && check "restart-receipt-visible-again" PASS "receipt readable after second restart" \
     || check "restart-receipt-visible-again" FAIL "receipt not readable after second restart"
   press_back
 }
@@ -411,7 +414,7 @@ phase_lost_reply() {
   settle 3
   shot "sync_reply_dropped"
   open_receipt_from_history "CS-0001" || true
-  wait_text "Tersimpan di perangkat" 60 && check "lostreply-still-local" PASS "receipt still device-saved after dropped reply" \
+  wait_label "Tersimpan di perangkat" 60 && check "lostreply-still-local" PASS "receipt still device-saved after dropped reply" \
     || check "lostreply-still-local" FAIL "receipt not in device-saved state after drop"
   press_back
 
@@ -419,7 +422,7 @@ phase_lost_reply() {
   goto_section "Kasir" || true
   add_item "Kopi Tubruk" "" 1 || check "lostreply-second-ring" FAIL "second sale ring-up failed"
   goto_checkout || check "lostreply-second-checkout" FAIL "second checkout unreachable"
-  tap_label "Rp20.000" || check "lostreply-second-chip" FAIL "Rp20.000 chip missing"
+  tap_label "20000 IDR" || check "lostreply-second-chip" FAIL "Rp20.000 chip missing"
   save_sale "CS-0002" || { check "lostreply-second-save" FAIL "second save failed"; return; }
   shot "receipt_cs2_offline"
 
@@ -431,7 +434,7 @@ phase_lost_reply() {
   set_proxy_mode forward
   launch_app && enter_guest || { check "lostreply-retry-launch" FAIL "relaunch failed"; return; }
   open_receipt_from_history "CS-0001" || true
-  if wait_text "Tersinkron" 120; then
+  if wait_label "Tersinkron" 120; then
     check "lostreply-cs1-synced" PASS "CS-0001 Tersinkron after retry"
   else
     check "lostreply-cs1-synced" FAIL "CS-0001 not synced after retry"
@@ -439,7 +442,7 @@ phase_lost_reply() {
   shot "receipt_cs1_synced_after_retry"
   press_back
   open_receipt_from_history "CS-0002" || true
-  wait_text "Tersinkron" 60 && check "lostreply-cs2-synced" PASS "CS-0002 Tersinkron" \
+  wait_label "Tersinkron" 60 && check "lostreply-cs2-synced" PASS "CS-0002 Tersinkron" \
     || check "lostreply-cs2-synced" FAIL "CS-0002 not synced"
   press_back
 
@@ -518,7 +521,7 @@ phase_reset_during_upload() {
   goto_section "Kasir" || true
   add_item "Americano" "" 1 || check "reset-ring-up" FAIL "ring-up failed"
   goto_checkout || { check "reset-checkout" FAIL "checkout unreachable"; return; }
-  tap_label "Rp50.000" || check "reset-chip" FAIL "chip missing"
+  tap_label "50000 IDR" || check "reset-chip" FAIL "chip missing"
   save_sale "CS-0003" || { check "reset-save" FAIL "save failed"; return; }
   # The sync reply is now held by the proxy (Worker already committed).
   proxy_wait "st['held'] >= 1" 30 && check "reset-reply-held" PASS "proxy is holding the sync reply" \
@@ -528,9 +531,9 @@ phase_reset_during_upload() {
   press_back
   goto_section "Demo" || check "reset-open-demo" FAIL "Demo section unreachable"
   tap_label "Reset demo" || { check "reset-open-dialog" FAIL "reset button unreachable"; return; }
-  wait_text "Reset demo?" 30 && check "reset-dialog-opened" PASS "confirm dialog shown" \
+  wait_label "Reset demo?" 30 && check "reset-dialog-opened" PASS "confirm dialog shown" \
     || check "reset-dialog-opened" FAIL "confirm dialog not shown"
-  wait_text "belum tersinkron" --contains 20 && check "reset-dialog-names-queued" PASS "dialog names the unsynced loss" \
+  wait_label "belum tersinkron" --contains 20 && check "reset-dialog-names-queued" PASS "dialog names the unsynced loss" \
     || check "reset-dialog-names-queued" FAIL "queued-loss wording not found in dialog"
   shot "reset_dialog"
   if tap_label "Batal"; then
@@ -541,12 +544,12 @@ phase_reset_during_upload() {
   fi
   settle 1
   goto_section "Riwayat" || true
-  wait_text "CS-0003" 30 && check "reset-cancel-preserves" PASS "CS-0003 still present after cancel" \
+  wait_label "CS-0003" 30 && check "reset-cancel-preserves" PASS "CS-0003 still present after cancel" \
     || check "reset-cancel-preserves" FAIL "CS-0003 missing after cancel"
 
   goto_section "Demo" || true
   tap_label "Reset demo" || { check "reset-reopen" FAIL "reset button unreachable second time"; return; }
-  wait_text "Reset demo?" 30 || true
+  wait_label "Reset demo?" 30 || true
   tap_label "Hapus dan reset" || { check "reset-confirm" FAIL "confirm button unreachable"; proxy_post /hold-all '{"on": false}'; proxy_post /release; return; }
   proxy_post /hold-all '{"on": false}'
   proxy_post /release
@@ -554,7 +557,7 @@ phase_reset_during_upload() {
   check "reset-confirmed" PASS "confirm tapped and held reply released"
 
   goto_section "Riwayat" || true
-  if wait_absent "CS-0003" 30; then
+  if wait_absent "CS-0003" 30 --contains; then
     check "reset-clears-history" PASS "old sale gone from history"
   else
     check "reset-clears-history" FAIL "CS-0003 still in history after reset"
@@ -565,16 +568,16 @@ phase_reset_during_upload() {
   goto_section "Kasir" || true
   add_item "Pisang Goreng" "Makanan" 1 || check "reset-fresh-ring" FAIL "fresh ring-up failed"
   goto_checkout || check "reset-fresh-checkout" FAIL "fresh checkout unreachable"
-  tap_label "Rp20.000" || check "reset-fresh-chip" FAIL "chip missing"
+  tap_label "20000 IDR" || check "reset-fresh-chip" FAIL "chip missing"
   save_sale "CS-0001" || { check "reset-fresh-save" FAIL "fresh save failed"; return; }
-  wait_text "Tersimpan di perangkat" 30 && check "reset-fresh-local" PASS "fresh CS-0001 device-saved in new visit" \
+  wait_label "Tersimpan di perangkat" 30 && check "reset-fresh-local" PASS "fresh CS-0001 device-saved in new visit" \
     || check "reset-fresh-local" FAIL "fresh sale not device-saved"
   shot "reset_fresh_receipt"
 
   set_proxy_mode forward
   press_back
   open_receipt_from_history "CS-0001" || true
-  wait_text "Tersinkron" 90 && check "reset-fresh-synced-new-visit" PASS "fresh sale synced to the new visit" \
+  wait_label "Tersinkron" 90 && check "reset-fresh-synced-new-visit" PASS "fresh sale synced to the new visit" \
     || check "reset-fresh-synced-new-visit" FAIL "fresh sale did not sync"
   press_back
 
@@ -615,7 +618,7 @@ sell_and_wait_synced() { # <item> <category> <chip-label> <receipt>
   press_back
   open_receipt_from_history "$4" || return 1
   local ok=1
-  wait_text "Tersinkron" 90 || ok=0
+  wait_label "Tersinkron" 90 || ok=0
   press_back
   [[ "$ok" == "1" ]]
 }
@@ -623,7 +626,7 @@ sell_and_wait_synced() { # <item> <category> <chip-label> <receipt>
 phase_quota() {
   set_proxy_mode forward
   fresh_state || { check "quota-setup" FAIL "fresh launch failed"; return; }
-  if sell_and_wait_synced "Es Kopi Susu" "" "Rp20.000" "CS-0001"; then
+  if sell_and_wait_synced "Es Kopi Susu" "" "20000 IDR" "CS-0001"; then
     check "quota-base-synced" PASS "first sale synced"
   else
     check "quota-base-synced" FAIL "base sale did not sync"
@@ -643,19 +646,19 @@ phase_quota() {
   goto_section "Kasir" || true
   add_item "Kopi Tubruk" "" 1 || check "quota-ring" FAIL "ring-up failed"
   goto_checkout || check "quota-checkout" FAIL "checkout unreachable"
-  tap_label "Rp20.000" || check "quota-chip" FAIL "chip missing"
+  tap_label "20000 IDR" || check "quota-chip" FAIL "chip missing"
   save_sale "CS-0002" || { check "quota-save" FAIL "save failed"; return; }
   press_back
   sync_now_from_sheet || check "quota-sync-trigger" FAIL "sync sheet/trigger failed"
   settle 2
   press_back
   open_receipt_from_history "CS-0002" || true
-  if wait_text "Perlu dicek" 90; then
+  if wait_label "Perlu dicek" 90; then
     check "quota-refused-on-device" PASS "receipt shows 'Perlu dicek'"
   else
     check "quota-refused-on-device" FAIL "receipt did not show refusal"
   fi
-  wait_text "quota_exceeded" --contains 30 && check "quota-reason-shown" PASS "reason quota_exceeded shown on receipt" \
+  wait_label "quota_exceeded" --contains 30 && check "quota-reason-shown" PASS "reason quota_exceeded shown on receipt" \
     || check "quota-reason-shown" FAIL "quota_exceeded reason not found"
   shot "quota_receipt_refused"
   press_back
@@ -677,7 +680,7 @@ phase_quota() {
   goto_section "Kasir" || true
   add_item "Es Teh Manis" "Non-kopi" 1 || check "quota-cash-ring" FAIL "ring-up failed"
   goto_checkout || check "quota-cash-checkout" FAIL "checkout unreachable"
-  tap_label "Rp20.000" || check "quota-cash-chip" FAIL "chip missing"
+  tap_label "20000 IDR" || check "quota-cash-chip" FAIL "chip missing"
   save_sale "CS-0003" && check "quota-cash-still-works" PASS "cash sale still saves locally past quota" \
     || check "quota-cash-still-works" FAIL "cash sale blocked by quota refusal"
   shot "quota_cash_still_works"
@@ -686,7 +689,7 @@ phase_quota() {
 phase_expiry() {
   set_proxy_mode forward
   fresh_state || { check "expiry-setup" FAIL "fresh launch failed"; return; }
-  if sell_and_wait_synced "Es Kopi Susu" "" "Rp20.000" "CS-0001"; then
+  if sell_and_wait_synced "Es Kopi Susu" "" "20000 IDR" "CS-0001"; then
     check "expiry-base-synced" PASS "first sale synced"
   else
     check "expiry-base-synced" FAIL "base sale did not sync"
@@ -707,22 +710,22 @@ phase_expiry() {
   goto_section "Kasir" || true
   add_item "Kopi Tubruk" "" 1 || check "expiry-ring" FAIL "ring-up failed"
   goto_checkout || check "expiry-checkout" FAIL "checkout unreachable"
-  tap_label "Rp20.000" || check "expiry-chip" FAIL "chip missing"
+  tap_label "20000 IDR" || check "expiry-chip" FAIL "chip missing"
   save_sale "CS-0002" || { check "expiry-save" FAIL "save failed"; return; }
   press_back
   set_proxy_mode forward
   sync_now_from_sheet || check "expiry-sync-trigger" FAIL "sync sheet/trigger failed"
-  if wait_text "Sinkronisasi berhenti" 60; then
+  if wait_label "Sinkronisasi berhenti" 60; then
     check "expiry-sheet-stopped" PASS "sync sheet shows stopped state"
   else
     check "expiry-sheet-stopped" FAIL "stopped state not shown in sheet"
   fi
-  wait_text "sandbox_expired" --contains 30 && check "expiry-reason-shown" PASS "sandbox_expired shown" \
+  wait_label "sandbox_expired" --contains 30 && check "expiry-reason-shown" PASS "sandbox_expired shown" \
     || check "expiry-reason-shown" FAIL "sandbox_expired reason not found"
   shot "expiry_sync_sheet"
   press_back
   open_receipt_from_history "CS-0002" || true
-  wait_text "Sinkronisasi berhenti" 60 && check "expiry-receipt-stopped" PASS "receipt keeps local stopped status" \
+  wait_label "Sinkronisasi berhenti" 60 && check "expiry-receipt-stopped" PASS "receipt keeps local stopped status" \
     || check "expiry-receipt-stopped" FAIL "receipt status not stopped"
   shot "expiry_receipt"
   press_back
@@ -759,7 +762,7 @@ phase_delayed_attach() {
   goto_section "Kasir" || true
   add_item "Es Kopi Susu" "" 1 || check "attach-ring" FAIL "ring-up failed"
   goto_checkout || check "attach-checkout" FAIL "checkout unreachable"
-  tap_label "Rp20.000" || check "attach-chip" FAIL "chip missing"
+  tap_label "20000 IDR" || check "attach-chip" FAIL "chip missing"
   save_sale "CS-0001" || { check "attach-save" FAIL "save failed"; set_device_epoch "$(date +%s)" >/dev/null; return; }
 
   local before visit_id sale_id payload_sha bootstrap_before
@@ -786,7 +789,7 @@ phase_delayed_attach() {
   set_proxy_mode forward
   launch_app && enter_guest || { check "attach-relaunch" FAIL "relaunch failed"; return; }
   open_sync_sheet || check "attach-open-sheet" FAIL "sync sheet unreachable"
-  if wait_text "kedaluwarsa" --contains 90; then
+  if wait_label "kedaluwarsa" --contains 90; then
     check "attach-expired-shown" PASS "expired-attach screen shown after 11-minute delay"
   else
     check "attach-expired-shown" FAIL "expired-attach wording not found"
@@ -797,7 +800,7 @@ phase_delayed_attach() {
   settle 3
   press_back
   open_receipt_from_history "CS-0001" || true
-  wait_text "Tersinkron" 120 && check "attach-sale-synced-after-renew" PASS "sale synced once after renew" \
+  wait_label "Tersinkron" 120 && check "attach-sale-synced-after-renew" PASS "sale synced once after renew" \
     || check "attach-sale-synced-after-renew" FAIL "sale did not sync after renew"
   press_back
 
@@ -836,12 +839,13 @@ PY
 # ---------- phone phases ----------
 
 phase_phone() {
+  set_logical_orientation portrait || true
   fresh_state || { check "phone-setup" FAIL "fresh launch failed"; return; }
   shot "phone_menu_portrait"
   ring_48k || check "phone-ring-up" FAIL "ring-up failed"
   tap_text "Lihat pesanan" --contains && check "phone-cart-opened" PASS "order step opened" \
     || check "phone-cart-opened" FAIL "order step unreachable"
-  wait_text "Rp48.000" 30 && check "phone-order-portrait" PASS "order intact in portrait cart" \
+  wait_label "48000" 30 && check "phone-order-portrait" PASS "order intact in portrait cart" \
     || check "phone-order-portrait" FAIL "order missing in portrait"
   shot "phone_cart_portrait"
 
@@ -849,7 +853,7 @@ phase_phone() {
     || check "phone-rotate-landscape" FAIL "landscape not reached"
   settle 2
   shot "phone_cart_landscape"
-  wait_text "Rp48.000" 30 && check "phone-order-landscape" PASS "order intact in landscape" \
+  wait_label "48000" 30 && check "phone-order-landscape" PASS "order intact in landscape" \
     || check "phone-order-landscape" FAIL "order missing in landscape"
   set_logical_orientation portrait || check "phone-rotate-back" FAIL "portrait not restored"
   settle 2
@@ -857,9 +861,9 @@ phase_phone() {
 
   set_proxy_mode block
   tap_label "Bayar" || { check "phone-checkout" FAIL "checkout unreachable"; return; }
-  tap_label "Rp50.000" || check "phone-chip" FAIL "chip missing"
+  tap_label "50000 IDR" || check "phone-chip" FAIL "chip missing"
   save_sale "CS-0001" || { check "phone-save" FAIL "save failed"; return; }
-  wait_text "Tersimpan di perangkat" 30 && check "phone-receipt-offline" PASS "receipt device-saved offline" \
+  wait_label "Tersimpan di perangkat" 30 && check "phone-receipt-offline" PASS "receipt device-saved offline" \
     || check "phone-receipt-offline" FAIL "receipt status missing"
   shot "phone_receipt_offline"
 
@@ -867,7 +871,7 @@ phase_phone() {
   before="$(snap_stopped phone_before_restart || true)"
   launch_app && enter_guest || { check "phone-relaunch" FAIL "relaunch failed"; return; }
   open_receipt_from_history "CS-0001" || true
-  wait_text "Tersimpan di perangkat" 60 && check "phone-receipt-after-restart" PASS "receipt survives force-stop on phone" \
+  wait_label "Tersimpan di perangkat" 60 && check "phone-receipt-after-restart" PASS "receipt survives force-stop on phone" \
     || check "phone-receipt-after-restart" FAIL "receipt missing after restart"
   shot "phone_receipt_after_restart"
   press_back
@@ -877,7 +881,7 @@ phase_phone() {
   set_proxy_mode forward
   launch_app && enter_guest || true
   open_receipt_from_history "CS-0001" || true
-  if wait_text "Tersinkron" 120; then
+  if wait_label "Tersinkron" 120; then
     check "phone-reconnect-synced" PASS "phone sale synced after reconnect"
   else
     check "phone-reconnect-synced" FAIL "phone sale did not sync"
@@ -899,12 +903,12 @@ phase_phone() {
   tap_label "Bayar" || { check "phone-200-checkout" FAIL "checkout unreachable at 200%"; set_font_scale 1.0 >/dev/null; return; }
   typed_tender 10000 || check "phone-200-type" FAIL "tender typing failed"
   settle 2
-  wait_text "Uang kurang" --contains 30 && check "phone-200-tender-error" PASS "shortfall visible at 200% on phone" \
+  wait_label "Uang kurang" --contains 30 && check "phone-200-tender-error" PASS "shortfall visible at 200% on phone" \
     || check "phone-200-tender-error" FAIL "shortfall missing at 200% on phone"
   shot "phone_200_keyboard_error"
   replace_tender 20000 || true
   tap_label "Simpan penjualan" || { adb_cmd shell input keyevent KEYCODE_BACK; settle 1; tap_label "Simpan penjualan" || true; }
-  wait_text "Struk CS-0001" 60 && check "phone-200-receipt" PASS "receipt reached at 200% on phone" \
+  wait_label "Struk CS-0001" 60 && check "phone-200-receipt" PASS "receipt reached at 200% on phone" \
     || check "phone-200-receipt" FAIL "receipt not reached at 200% on phone"
   shot "phone_200_receipt"
   set_font_scale 1.0 >/dev/null

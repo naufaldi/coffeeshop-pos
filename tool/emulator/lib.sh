@@ -310,30 +310,51 @@ tap_text_scrolled() {
   find_tap "$query" --contains >/dev/null 2>&1 && tap_text "$query" --contains
 }
 
+# wait_label <query> [timeout]: exact label first for a short phase, then
+# contains for the remainder. Flutter merges some semantics nodes
+# (amounts render as '48000 IDR' inside 'Total\n48000 IDR'), so exact
+# waits miss text that is visibly on screen.
+wait_label() {
+  local query="$1"
+  local timeout="${2:-45}"
+  local exact=12
+  [[ "$timeout" -lt "$exact" ]] && exact="$timeout"
+  if wait_text "$query" "$exact"; then
+    return 0
+  fi
+  wait_text "$query" --contains $((timeout - exact))
+}
+
 # Rotation through Android settings, verified by the logical orientation
-# of a screenshot. Tablets are landscape-native and phones portrait-native,
-# so user_rotation degrees alone do not say which way is up: try 0 then 1
-# and check the captured frame's shape after each.
+# of the uiautomator root bounds. Tablets are landscape-native and phones
+# portrait-native, so user_rotation degrees alone do not say which way is
+# up: try 0 then 1, polling after each (activity recreation under a
+# software renderer can take several seconds).
 logical_orientation() {
-  adb_cmd shell screencap -p /sdcard/_orientation.png >/dev/null 2>&1
-  adb_cmd exec-out cat /sdcard/_orientation.png 2>/dev/null | python3 -c \
-    'import struct, sys
-data = sys.stdin.read(24)
-if len(data) < 24:
+  dump_ui orientation >/dev/null 2>&1 || return 1
+  python3 - "$HIERARCHY_DIR/${DEVICE_LABEL}_orientation.xml" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(r'bounds="\[0,0\]\[(\d+),(\d+)\]"', text)
+if not m:
     sys.exit(1)
-width, height = struct.unpack(">II", data[16:24])
-print("landscape" if width > height else "portrait")'
+width, height = int(m.group(1)), int(m.group(2))
+print("landscape" if width > height else "portrait")
+PY
 }
 
 set_logical_orientation() { # <portrait|landscape>
-  local want="$1" degrees
+  local want="$1" degrees deadline
   adb_cmd shell settings put system accelerometer_rotation 0
   for degrees in 0 1; do
     adb_cmd shell settings put system user_rotation "$degrees"
-    sleep 2
-    if [[ "$(logical_orientation)" == "$want" ]]; then
-      return 0
-    fi
+    deadline=$((SECONDS + 20))
+    while [[ $SECONDS -lt $deadline ]]; do
+      if [[ "$(logical_orientation)" == "$want" ]]; then
+        return 0
+      fi
+      sleep 1
+    done
   done
   return 1
 }
