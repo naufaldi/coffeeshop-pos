@@ -1,8 +1,12 @@
 # Rakit UI gaps found while building the register
 
-Building the Coffeeshop register on Rakit UI shows where the kit fits a point-of-sale app and where it still falls short. The [pinned revision](../apps/pos/pubspec.yaml) includes the product count, stepper and confirmation updates after `v0.12.1`. Older sections record what earlier releases lacked.
+Building the Coffeeshop register on Rakit UI shows where the kit fits a point-of-sale app and where it still falls short. The [pinned revision](../apps/pos/pubspec.yaml) includes the product count, stepper, confirmation and navigation body-state updates after `v0.12.1`. Older sections record what earlier releases lacked.
 
 The rule: POS never patches, forks or copies Rakit code. Each Rakit problem gets a [`from-pos` issue](https://github.com/naufaldi/flutter_ui_payment/issues?q=label%3Afrom-pos) with a repro and screenshot (images in `docs/rakit-issues/`). When POS cannot run without a workaround, the workaround is marked `// TODO(rakit#<issue>)` and removed when the fixing release is pinned.
+
+## On Rakit main `c88a575` (after 0.12.1)
+
+`AdaptiveNavShell` keeps the body mounted when the layout crosses between the bottom bar, rail and sidebar ([#452](https://github.com/naufaldi/flutter_ui_payment/issues/452)), so rotating no longer returns the menu or history to the top. The pixel offset is kept (clamped to the new extent), not the same item in view, because column counts change; the cart was already host-owned and survives as before. POS covers this with rotation tests in `layout_test.dart` (menu and cart at 200% text on a phone, history on a tablet, each rotating away and back).
 
 ## On Rakit 0.12.1
 
