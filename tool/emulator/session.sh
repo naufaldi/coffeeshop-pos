@@ -181,10 +181,17 @@ open_receipt_from_history() { # <CS-xxxx>
 }
 
 open_sync_sheet() {
+  # The badge label changes as state moves (tertunda -> berhenti), sometimes
+  # between a probe and the tap. Try each candidate with a short tap while
+  # budget remains instead of probe-then-tap: whichever label is current
+  # when its turn comes opens the sheet. A visible sheet title means the
+  # sheet is already open, so never tap candidates from inside it.
+  if find_tap "Status sinkronisasi" --contains >/dev/null 2>&1; then
+    return 0
+  fi
   local q
-  for q in "Sinkron" "tertunda" "Offline" "Online" "Berhenti" "menunggu"; do
-    if find_tap "$q" --contains >/dev/null 2>&1; then
-      tap_text "$q" --contains || return 1
+  for q in "tertunda" "Sinkronisasi berhenti" "tersinkron" "Online" "Offline" "Berhenti" "menunggu" "sinkronisasi"; do
+    if TAP_TIMEOUT=8 tap_text "$q" --contains; then
       break
     fi
   done
@@ -715,16 +722,32 @@ phase_expiry() {
   save_sale "CS-0002" || { check "expiry-save" FAIL "save failed"; return; }
   press_back
   set_proxy_mode forward
-  sync_now_from_sheet || check "expiry-sync-trigger" FAIL "sync sheet/trigger failed"
-  if wait_label "Sinkronisasi berhenti" 60; then
-    check "expiry-sheet-stopped" PASS "sync sheet shows stopped state"
+  # The backoff retry may stop the visit before the sheet opens; either way
+  # the sheet must end up showing the stopped state and its reason. Only
+  # press Back to close the sheet when it actually opened (Back on the
+  # menu root would background the app).
+  if open_sync_sheet; then
+    if tap_label "Sinkronkan sekarang"; then
+      check "expiry-sync-trigger" PASS "sync sheet opened; Sinkronkan sekarang tapped (no-op if auto-retry already stopped the visit)"
+    else
+      check "expiry-sync-trigger" PASS "sync sheet opened; trigger button absent/disabled (auto-retry already stopped the visit)"
+    fi
+    settle 2
+    if wait_label "Sinkronisasi berhenti" 30; then
+      check "expiry-sheet-stopped" PASS "sync sheet shows stopped state"
+    else
+      check "expiry-sheet-stopped" FAIL "stopped state not shown in sheet"
+    fi
+    wait_label "sandbox_expired" 30 && check "expiry-reason-shown" PASS "sandbox_expired shown in sheet" \
+      || check "expiry-reason-shown" FAIL "sandbox_expired reason not found in sheet"
+    shot "expiry_sync_sheet"
+    press_back
   else
-    check "expiry-sheet-stopped" FAIL "stopped state not shown in sheet"
+    check "expiry-sync-trigger" FAIL "sync sheet did not open"
+    check "expiry-sheet-stopped" FAIL "sync sheet did not open"
+    check "expiry-reason-shown" FAIL "sync sheet did not open"
+    shot "expiry_sync_sheet"
   fi
-  wait_label "sandbox_expired" --contains 30 && check "expiry-reason-shown" PASS "sandbox_expired shown" \
-    || check "expiry-reason-shown" FAIL "sandbox_expired reason not found"
-  shot "expiry_sync_sheet"
-  press_back
   open_receipt_from_history "CS-0002" || true
   wait_label "Sinkronisasi berhenti" 60 && check "expiry-receipt-stopped" PASS "receipt keeps local stopped status" \
     || check "expiry-receipt-stopped" FAIL "receipt status not stopped"
