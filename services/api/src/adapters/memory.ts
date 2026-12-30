@@ -1,4 +1,5 @@
 import { Effect, Layer } from "effect"
+import { limits } from "../core/contract.ts"
 import { type SandboxRecord, Store, type StoredSale, Unavailable } from "../core/ports.ts"
 
 /**
@@ -8,6 +9,7 @@ import { type SandboxRecord, Store, type StoredSale, Unavailable } from "../core
 export const memoryStore = () => {
   const sandboxes = new Map<string, SandboxRecord>()
   const sales = new Map<string, StoredSale>()
+  const admissionDay = new Map<string, number>()
   const control = { failNext: false }
 
   const step = <A>(run: () => A) =>
@@ -30,8 +32,31 @@ export const memoryStore = () => {
         step(() => {
           const existing = byBootstrap(record.bootstrapId)
           if (existing !== undefined) return existing
+          const day = new Date(record.createdAt).toISOString().slice(0, 10)
+          const admitted = admissionDay.get(day) ?? 0
+          if (admitted >= limits.sandboxesPerUtcDay) return undefined
+          admissionDay.set(day, admitted + 1)
           sandboxes.set(record.sandboxId, record)
           return record
+        }),
+      purgeSandboxes: (input) =>
+        step(() => {
+          const eligible = [...sandboxes.values()]
+            .filter(
+              (row) =>
+                row.expiresAt <= input.now || (row.revokedAt !== null && row.createdAt <= input.revokedCreatedBefore)
+            )
+            .sort(
+              (a, b) => a.expiresAt - b.expiresAt || a.createdAt - b.createdAt || a.sandboxId.localeCompare(b.sandboxId)
+            )
+            .slice(0, input.limit)
+          for (const row of eligible) {
+            sandboxes.delete(row.sandboxId)
+            for (const key of [...sales.keys()]) {
+              if (key.startsWith(`${row.sandboxId}/`)) sales.delete(key)
+            }
+          }
+          return eligible.length
         }),
       revokeSandbox: (sandboxId, capabilityDigest, now) =>
         step(() => {
@@ -51,8 +76,11 @@ export const memoryStore = () => {
             input.now < sandbox.expiresAt
           const key = (saleId: string) => `${input.sandboxId}/${saleId}`
           if (owned) {
+            let storedCount = [...sales.keys()].filter((k) => k.startsWith(`${input.sandboxId}/`)).length
             for (const sale of input.sales) {
               if (sales.has(key(sale.saleId))) continue
+              if (storedCount >= limits.salesPerSandboxLifetime) continue
+              storedCount++
               sales.set(key(sale.saleId), {
                 saleId: sale.saleId,
                 payloadDigest: sale.payloadDigest,

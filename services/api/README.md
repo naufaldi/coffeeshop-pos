@@ -60,7 +60,7 @@ The legacy `cash-sales:sync` endpoint continues to accept cash only. On `sales:s
 - `200` returns one result per sale, in request order:
   - `{ saleId, status: "accepted", replayed, receiptNumber, totalIdr, acceptedAt }`. An exact replay returns the stored acknowledgement with `replayed: true`. Mark a sale synced only on this status, for the active `sandboxId` and `visitId`.
   - `{ saleId, status: "conflict" }`: different content is already stored under this sale ID. Nothing changed. Permanent.
-  - `{ saleId, status: "rejected", reason }`, with `reason` one of `unknown_item`, `price_mismatch`, `total_mismatch`, `insufficient_cash`, `change_mismatch`, `invalid_timestamp`. Not stored. Permanent.
+  - `{ saleId, status: "rejected", reason }`, with `reason` one of `unknown_item`, `price_mismatch`, `total_mismatch`, `insufficient_cash`, `change_mismatch`, `invalid_timestamp`, `quota_exceeded`. Not stored. Permanent. A sandbox stores at most 30 new sales in its lifetime (cash and manual QR count together; exact replays and conflicts cost nothing): a batch crossing the cap acknowledges sales in request order until full and rejects the rest with `quota_exceeded`.
 - Ownership, liveness and the insert-once rule are checked inside the same D1 batch as the write, so a reset racing an upload either stores and acknowledges the sale or stores nothing.
 
 ### `DELETE /v1/sandboxes/{sandboxId}` — reset
@@ -78,11 +78,15 @@ Whole-request failures return `{ "error": "<code>" }`:
 | 409 | `bootstrap_mismatch`, `visit_mismatch` | Permanent |
 | 410 | `sandbox_expired`, `sandbox_revoked`, `bootstrap_expired` | Permanent; keep receipts local |
 | 413 | `payload_too_large` | Send a smaller batch |
-| 429 | `throttled`, with `Retry-After` | Back off and retry |
+| 429 | `throttled`, with `Retry-After` | Back off and retry. Also returned when the day's 100-sandbox admission cap is reached; `Retry-After` then counts down to UTC midnight |
 | 503 | `unavailable`, with `Retry-After` | Back off and retry |
 
 Timeouts and dropped connections are also retryable with the same IDs and payload.
 
-## Not in this service yet
+## Admission caps, rate limits and cleanup (#7)
 
-Admission caps, rate limits and the expiry cleanup job are #7. That cleanup must keep revoked sandboxes for at least the 10-minute bootstrap window so a replayed bootstrap cannot reopen them. There are no admin routes.
+- At most 100 new sandboxes are admitted per UTC day, counted in `admission_day` inside the same D1 transaction as the insert, so cleanup cannot refund slots. A replayed bootstrap costs nothing. The 101st new sandbox gets `429 throttled` with `Retry-After` to UTC midnight.
+- Known limit: a bootstrap ID refused by the day cap keeps aging, so tomorrow's retry gets `410 bootstrap_expired` instead of a fresh sandbox. Rotating an expired unused bootstrap ID is separate work; until then the only recovery is resetting the demo, which deletes local receipts.
+- Workers rate-limit bindings throttle bootstrap ingress per client before any SQL (100/60s) and sync per sandbox after authentication (120/60s); both return `429 throttled` with `Retry-After`.
+- A scheduled handler runs every 15 minutes and purges, in bounded indexed batches of 500: sandboxes at or past expiry, and revoked sandboxes created more than 12 minutes ago (10-minute admission window plus 2-minute skew, so a purged bootstrap ID can no longer be admitted as new). Live sandboxes and recently created revoked ones are never deleted. After its sandbox is purged, an old visit gets `401 unauthorized` instead of `410`: both stop sync and keep local receipts.
+- Logs hold only error categories and cleanup counts: no causes, tokens, capabilities or payloads. There are no admin routes.

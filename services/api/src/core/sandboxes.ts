@@ -3,6 +3,7 @@ import { catalog } from "./catalog.ts"
 import {
   bootstrapWindow,
   type BootstrapRequest,
+  revokedRetentionMs,
   type Sale,
   Expired,
   InvalidRequest,
@@ -14,7 +15,7 @@ import {
   type SyncRequest,
   Unauthorized
 } from "./contract.ts"
-import { type NewSale, type SandboxRecord, Store, Throttle, WallClock } from "./ports.ts"
+import { type NewSale, type SandboxRecord, Store, Throttled, Throttle, WallClock } from "./ports.ts"
 
 const sha256Hex = (text: string) =>
   Effect.promise(async () => {
@@ -49,7 +50,20 @@ const authenticate = Effect.fnUntraced(function* (sandboxId: string, capability:
 /** UUIDv7 keeps its creation time in the first 48 bits. */
 const uuidV7Millis = (id: string) => Number.parseInt(id.replaceAll("-", "").slice(0, 12), 16)
 
-export const bootstrap = Effect.fn("bootstrap")(function* (request: BootstrapRequest, capability: string) {
+/** Seconds until the next UTC midnight, at least 1: when the day cap lifts. */
+const secondsToNextUtcMidnight = (now: number) => {
+  const date = new Date(now)
+  const midnight = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1)
+  return Math.max(1, Math.ceil((midnight - now) / 1000))
+}
+
+export const bootstrap = Effect.fn("bootstrap")(function* (
+  request: BootstrapRequest,
+  capability: string,
+  ingressKey = "bootstrap"
+) {
+  // Coarse ingress budget before any SQL, so refused clients cost no queries.
+  yield* (yield* Throttle).check(ingressKey)
   const store = yield* Store
   const now = yield* (yield* WallClock).now
   if (request.fixtureVersion !== catalog.version) {
@@ -78,10 +92,9 @@ export const bootstrap = Effect.fn("bootstrap")(function* (request: BootstrapReq
   if (now - issuedAt > bootstrapWindow.maxAgeMs || issuedAt - now > bootstrapWindow.maxSkewMs) {
     return yield* new Expired({ code: "bootstrap_expired" })
   }
-  yield* (yield* Throttle).check("bootstrap")
 
   const sandboxId = crypto.randomUUID()
-  const stored = yield* store.insertSandbox({
+  const inserted = yield* store.insertSandbox({
     sandboxId,
     bootstrapId: request.bootstrapId,
     visitId: request.visitId,
@@ -91,6 +104,12 @@ export const bootstrap = Effect.fn("bootstrap")(function* (request: BootstrapReq
     expiresAt: now + sandboxLifetimeMs,
     revokedAt: null
   })
+  // The UTC-day admission cap refused this new sandbox. This is transient:
+  // admission opens again at UTC midnight, unlike a permanent failure.
+  if (inserted === undefined) {
+    return yield* new Throttled({ retryAfterSeconds: secondsToNextUtcMidnight(now) })
+  }
+  const stored = inserted
   // A concurrent first attempt may have won the insert; answer as a replay of it.
   yield* resolve(stored)
   return { created: stored.sandboxId === sandboxId, sandbox: view(stored) }
@@ -191,7 +210,12 @@ export const syncSales = Effect.fn("syncSales")(function* (
     const reason = rejected.get(sale.saleId)
     if (reason !== undefined) return { saleId: sale.saleId, status: "rejected", reason }
     const copy = stored.get(sale.saleId)
-    if (copy === undefined || copy.payloadDigest !== digests.get(sale.saleId)) {
+    // The sandbox is live (checked above), so a valid sale with no stored copy
+    // was refused by the lifetime cap inside the write, in request order.
+    if (copy === undefined) {
+      return { saleId: sale.saleId, status: "rejected", reason: "quota_exceeded" }
+    }
+    if (copy.payloadDigest !== digests.get(sale.saleId)) {
       return { saleId: sale.saleId, status: "conflict" }
     }
     return {
@@ -204,4 +228,29 @@ export const syncSales = Effect.fn("syncSales")(function* (
     }
   })
   return { sandboxId, visitId: record.visitId, results }
+})
+
+/**
+ * Scheduled cleanup (#7): deletes expired sandboxes and revoked sandboxes
+ * created more than the admission window ago, in bounded batches. Live and
+ * recently created revoked sandboxes are never touched. Returns the total
+ * deleted across at most `maxBatches` batches.
+ */
+export const cleanupSandboxes = Effect.fn("cleanupSandboxes")(function* (input: {
+  readonly now: number
+  readonly batchSize: number
+  readonly maxBatches: number
+}) {
+  const store = yield* Store
+  let deleted = 0
+  for (let batch = 0; batch < input.maxBatches; batch++) {
+    const count = yield* store.purgeSandboxes({
+      now: input.now,
+      revokedCreatedBefore: input.now - revokedRetentionMs,
+      limit: input.batchSize
+    })
+    deleted += count
+    if (count < input.batchSize) break
+  }
+  return deleted
 })

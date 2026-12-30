@@ -26,7 +26,10 @@ export class WallClock extends Context.Service<
   }
 }
 
-/** Request budget before any SQL. Rate limits and admission caps land in #7. */
+/**
+ * Request budget. The bootstrap ingress check runs before any SQL, keyed by
+ * client; the sync check runs per sandbox after authentication.
+ */
 export class Throttle extends Context.Service<
   Throttle,
   {
@@ -88,8 +91,22 @@ export class Store extends Context.Service<
   {
     readonly findSandboxByBootstrap: (bootstrapId: string) => Effect.Effect<SandboxRecord | undefined, Unavailable>
     readonly getSandbox: (sandboxId: string) => Effect.Effect<SandboxRecord | undefined, Unavailable>
-    /** Inserts unless the bootstrap ID exists; returns the row now stored for it. */
-    readonly insertSandbox: (record: SandboxRecord) => Effect.Effect<SandboxRecord, Unavailable>
+    /**
+     * Inserts unless the bootstrap ID exists; returns the row now stored for
+     * it. Returns `undefined` when the UTC-day admission cap refuses a new
+     * sandbox (an existing bootstrap ID still returns its row, cost free).
+     */
+    readonly insertSandbox: (record: SandboxRecord) => Effect.Effect<SandboxRecord | undefined, Unavailable>
+    /**
+     * Deletes up to `limit` sandboxes that are expired at `now` or revoked and
+     * created at or before `revokedCreatedBefore`, with their sales. Returns
+     * how many sandboxes were deleted. Live sandboxes never match.
+     */
+    readonly purgeSandboxes: (input: {
+      readonly now: number
+      readonly revokedCreatedBefore: number
+      readonly limit: number
+    }) => Effect.Effect<number, Unavailable>
     /** Sets `revokedAt` once when the digest matches. */
     readonly revokeSandbox: (
       sandboxId: string,
@@ -99,7 +116,9 @@ export class Store extends Context.Service<
     /**
      * In one transaction: inserts each sale that is not stored yet, but only
      * while the sandbox is owned by this capability and visit and is live at
-     * `now`; then reads back the sandbox and the stored copy of every sale ID.
+     * `now` and below the lifetime new-sale cap; then reads back the sandbox
+     * and the stored copy of every sale ID. A new sale the cap refuses is
+     * simply absent from the read-back; stored replays and conflicts are not.
      */
     readonly writeSales: (input: WriteSales) => Effect.Effect<
       {
