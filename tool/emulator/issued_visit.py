@@ -6,7 +6,9 @@ Modes:
       Creates a genuinely issued visit through the Worker bootstrap route
       (random capability, visit ID and UUIDv7 bootstrap ID). Writes the
       capability to <scratch-dir>/capability.txt (mode 0600, deleted with
-      the scratch dir) and visit B's public IDs to visit-b.json. Prints
+      the scratch dir; session.sh pushes a brief copy into the emulator's
+      /sdcard scratch for device_http.sh and deletes both copies after
+      the phase) and visit B's public IDs to visit-b.json. Prints
       only the HTTP status, sandbox ID and a capability hash prefix: the
       capability value is never printed or stored anywhere else.
   issued_visit.py sale <body-file> <meta-file> <visit-id> <receipt-number>

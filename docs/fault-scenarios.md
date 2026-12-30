@@ -103,10 +103,13 @@ reset, quota, expiry, delayed attach):
 - **Foreign credential (issued second visit, presented from the
   emulator)** — the harness genuinely issues a second visit B through
   `POST /v1/sandboxes` (`tool/emulator/issued_visit.py bootstrap`
-  against the loopback Worker). B's capability lives only in a
-  `mktemp` scratch directory outside the artifact upload root and is
-  deleted with it; evidence records B's sandbox/visit IDs and a
-  capability SHA-256 prefix, never the value. From inside the emulator
+  against the loopback Worker). B's capability lives in a `mktemp`
+  scratch directory (mode 0600) outside the artifact upload root;
+  `device_http.sh` receives a brief copy under `/sdcard/foreign-check`
+  inside the emulator while it builds the request header, and both
+  copies are deleted when the phase ends (normal and `EXIT` cleanup).
+  Evidence records B's sandbox/visit IDs and a capability SHA-256
+  prefix, never the value. From inside the emulator
   (`tool/emulator/device_http.sh` via `adb shell`, curl preferred with
   a toybox `nc` fallback, through the loopback proxy at
   `10.0.2.2:8788`) B's credential first syncs its own synthetic sale to

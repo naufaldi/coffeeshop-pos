@@ -47,13 +47,21 @@ with the Captain and the release owner.
 - Evidence hygiene: summaries and screenshots carry sale/visit/sandbox IDs
   and SHA-256 hashes of queued payloads only. Credential values, the
   Authorization header, secure-storage contents and raw payloads are never
-  printed. The issued second visit's capability exists only in `mktemp`
-  scratch outside the upload root (deleted with the phase; summaries
-  record a capability SHA-256 prefix) and is presented from inside the
-  emulator by `device_http.sh`, whose request is never printed. Raw DB
+  printed. The issued second visit's capability exists in runner
+  `mktemp` scratch (0600) outside the upload root plus a brief copy in
+  the emulator's `/sdcard/foreign-check` while `device_http.sh` builds
+  the request header; both copies are deleted when the phase ends
+  (normal and `EXIT` cleanup), and summaries record only a capability
+  SHA-256 prefix. The credential is presented from inside the emulator
+  by `device_http.sh`, whose request is never printed. Raw DB
   pulls happen in `mktemp` scratch **outside** the upload
-  root and are deleted as soon as the sanitized snapshot exists; a
-  workflow guard fails the upload if any `*.sqlite*` file is present.
+  root and are deleted as soon as the sanitized snapshot exists.
+  Uploads use an explicit allowlist of evidence paths (summaries,
+  snapshots, screenshots, hierarchy dumps, proxy/worker logs, audit
+  text files); incidental runtime files (`*-boot.env`, `*.pid`,
+  emulator/boot logs) are not uploaded, and a workflow guard also
+  fails the pilot and full uploads if any `*.sqlite*` file is present
+  in the artifact directory.
   Development-run artifacts from before that fix contained raw local DB
   files and were deleted. The cited run's downloaded artifact was
   verified sqlite-free with no Authorization/Bearer strings in its
