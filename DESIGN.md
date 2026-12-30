@@ -12,6 +12,8 @@ Direction B was chosen by naufaldi from four references: American Coffee (menu a
 4. Status is never conveyed by color alone: every pill has an icon and a word.
 5. Prefer a Rakit widget to a local one. The table in [Rakit mapping](#every-token-maps-to-a-rakit-setting) says which setting carries each token; `docs/rakit-gaps.md` lists what Rakit cannot do yet. Never patch a Rakit problem here: file a `from-pos` issue and mark any workaround `// TODO(rakit#<issue>)`.
 
+Use published Rakit components in real register flows. The current public API comes from upstream Git revision `c88a575` after v0.12.1. POS owns layout and cashier state. Rakit owns component behavior, theming, semantics and motion. Exercise both together across phone and tablet sizes, enlarged text and reduced motion. Keep a reproducible record of gaps in [Rakit UI gaps](docs/rakit-gaps.md). Avoid local clones, package patches and dependency overrides.
+
 ## Color
 
 All values are picked in OKLCH and converted to sRGB. Neutrals share hue 55–75 at chroma ≤ 0.01, so they read warm without looking beige. Contrast is WCAG 2 relative luminance, computed from the hex values below.
@@ -87,7 +89,8 @@ Tablet first, landscape 1280×800 dp is the reference.
 
 - **Navigation.** All from `AdaptiveNavShell`. ≥ 840 dp wide and ≥ 500 dp tall: the sidebar, full height, brand on top, app bar over the content only (`appBarPlacement: content`). Below that, `compactNavigation: bar`: a bottom bar on phones and upright tablets, a rail on a phone on its side.
 - **Split.** ≥ 720 dp wide (`splitBreakpoint`): the order is a floating white card at the right, inset 16 dp from the canvas edges, 340 dp wide under 900 dp and 380 dp above. Narrower: the order is its own step behind **Lihat pesanan**.
-- **Menu grid.** Tiles up to 220 dp wide on a tablet and 180 on a phone, times the text scale, each with a 4:3 picture area (`mediaAspectRatio`) and a dark "+" (`onAdd`). Every row is `PaymentProductTile.gridExtent` tall for the cell width, never an aspect ratio. Short screens and large text switch to the row layout, at least 240 dp wide times the text scale so names never break mid-word.
+- **Menu filters.** The tablet title scrolls away. At 500 dp tall and above, pin the horizontally scrolling `PaymentCategoryChips` on `canvas` at their natural height. Below 500 dp, let the strip scroll away to leave room for products. Changing category shows the first matching product and keeps the order. Reselecting a category, changing quantity or rotating preserves the catalog offset within the available range.
+- **Menu grid.** Tiles up to 220 dp wide on a tablet and 180 on a phone, times the text scale, each with a 4:3 picture area (`mediaAspectRatio`) and a dark "+" (`onAdd`). Every row is `PaymentProductTile.gridExtent` tall for the cell width, never an aspect ratio. Short screens and large text switch to the row layout, at least 240 dp wide times the text scale so names never break mid-word. At large tablet text sizes, scale the vertical `group` gap with the text to separate rows under the pinned strip.
 - **Order panel.** Header (title, item count, outlined **Kosongkan**), then one bordered line per item: grey thumbnail (64 dp tablet, 56 phone, hidden at large text), name and `qty × unit`. Give the line total and stepper their own full-width row. Move the stepper below the price when they cannot fit side by side. Totals below, then the action bar with the total and **Bayar tunai**. Drop the cash icon when enlarged text needs room beside the total; restore it when the bar stacks.
 
 ### Spacing

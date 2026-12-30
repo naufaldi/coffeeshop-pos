@@ -109,42 +109,52 @@ class _Catalog extends StatelessWidget {
     int count(MenuCategory? c) => c == null
         ? register.catalog.length
         : register.catalog.where((i) => i.category == c).length;
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(gap, tablet ? gap : tileGap, gap, 0),
-          sliver: SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (tablet) ...[
-                  Text(
-                    'Menu',
-                    style: PosText.panelTitle(tablet: armsLength(context)),
+    final filters = ColoredBox(
+      color: theme.canvas,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(gap, tablet ? related : tileGap, gap, 0),
+        // Resolve the catalog scrollable above the horizontal chip scroller.
+        child: Builder(
+          builder: (context) => SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: PaymentCategoryChips(
+              key: const Key('categories'),
+              categories: [
+                for (final category in _filters)
+                  PaymentCategory(
+                    category?.label ?? 'Semua',
+                    count: count(category),
                   ),
-                  SizedBox(height: theme.space(PaymentSpace.related)),
-                ],
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: PaymentCategoryChips(
-                    key: const Key('categories'),
-                    categories: [
-                      for (final category in _filters)
-                        PaymentCategory(
-                          category?.label ?? 'Semua',
-                          count: count(category),
-                        ),
-                    ],
-                    chipKey: (i, _) =>
-                        Key('category-${_filters[i]?.name ?? 'all'}'),
-                    selectedIndex: _filters.indexOf(register.category),
-                    onSelected: (i) => register.filter(_filters[i]),
-                  ),
-                ),
               ],
+              chipKey: (i, _) => Key('category-${_filters[i]?.name ?? 'all'}'),
+              selectedIndex: _filters.indexOf(register.category),
+              onSelected: (i) {
+                final category = _filters[i];
+                if (category == register.category) return;
+                Scrollable.of(context).position.jumpTo(0);
+                register.filter(category);
+              },
             ),
           ),
         ),
+      ),
+    );
+    return CustomScrollView(
+      slivers: [
+        if (tablet)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(gap, gap, gap, 0),
+              child: Text(
+                'Menu',
+                style: PosText.panelTitle(tablet: armsLength(context)),
+              ),
+            ),
+          ),
+        if (isShort(context))
+          SliverToBoxAdapter(child: filters)
+        else
+          PinnedHeaderSliver(child: filters),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(gap, tileGap, gap, gap),
           sliver: SliverLayoutBuilder(
@@ -179,7 +189,11 @@ class _Catalog extends StatelessWidget {
                     add: true,
                   ),
                   crossAxisSpacing: tileGap,
-                  mainAxisSpacing: tileGap,
+                  // Give enlarged tablet rows more separation from the pinned
+                  // filters when the final row reaches the end of the grid.
+                  mainAxisSpacing: tablet && PaymentType.isLarge(context)
+                      ? scaler.scale(tileGap)
+                      : tileGap,
                 ),
                 delegate: SliverChildListDelegate([
                   for (final item in register.visibleCatalog)

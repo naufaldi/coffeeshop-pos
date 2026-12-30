@@ -54,6 +54,25 @@ Future<void> _ringUpP2Order(
   }
 }
 
+// Reveal the last chip horizontally without scrolling the catalog back up.
+Future<void> _selectFood(WidgetTester tester) async {
+  final strip = find.byKey(const Key('categories'));
+  final food = find.byKey(const Key('category-food'));
+  expect(strip.hitTestable(at: Alignment.centerLeft), findsOneWidget);
+  final swipeStart = tester.getTopLeft(strip) + const Offset(280, 24);
+  for (var i = 0; i < 4 && food.hitTestable().evaluate().isEmpty; i++) {
+    await tester.dragFrom(swipeStart, const Offset(-240, 0));
+    await tester.pumpAndSettle();
+  }
+  expect(food.hitTestable(), findsOneWidget);
+  await tester.tap(food);
+  await tester.pumpAndSettle();
+  expect(
+    tester.getSemantics(food),
+    isSemantics(isChecked: true, label: 'Makanan, 3 item'),
+  );
+}
+
 void main() {
   testWidgets(
     'QR requires a fresh manual check; back and failed saves commit nothing',
@@ -619,6 +638,43 @@ void main() {
     expect(find.textContaining('Struk CS-'), findsOneWidget);
   });
 
+  testWidgets(
+    'phone filters a scrolled menu at 200% text and keeps the order',
+    (tester) async {
+      final services = await _launch(tester, const Size(360, 800));
+      addTearDown((services.store as DriftSaleStore).db.close);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      final coffee = find.byKey(const Key('add-es-kopi-susu'));
+      await tester.tap(coffee);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -420));
+      await tester.pumpAndSettle();
+      expect(coffee.hitTestable(), findsNothing);
+      final catalog = Scrollable.of(
+        tester.element(find.byKey(const Key('categories'))),
+        axis: Axis.vertical,
+      ).position;
+      final offset = catalog.pixels;
+      await tester.tap(find.byKey(const Key('category-all')));
+      await tester.pumpAndSettle();
+      expect(catalog.pixels, offset);
+      await _selectFood(tester);
+      expect(catalog.pixels, 0);
+      expect(coffee, findsNothing);
+      final toast = find.byKey(const Key('add-roti-bakar-cokelat'));
+      expect(toast.hitTestable(), findsOneWidget);
+      await tester.tap(toast);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('open-cart')));
+      await tester.pumpAndSettle();
+      expect(find.text('Es Kopi Susu'), findsOneWidget);
+      expect(find.text('Roti Bakar Cokelat'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('tablet shows the menu and the cart together', (tester) async {
     await _launch(tester, const Size(1280, 800));
     await _ringUpP2Order(tester);
@@ -626,26 +682,14 @@ void main() {
     expect(find.byKey(const Key('pay-cash')), findsOneWidget);
     expect(find.text('Pesanan'), findsOneWidget);
 
-    // A category chip filters the grid.
-    // The taller tiles scrolled the chips away while ringing up.
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('categories')),
-      -100,
-      scrollable: find
-          .descendant(
-            of: find.byType(CustomScrollView),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.pumpAndSettle();
-    final food = find.byKey(const Key('category-food'));
-    await tester.ensureVisible(food);
-    await tester.pumpAndSettle();
-    await tester.tap(food);
-    await tester.pumpAndSettle();
+    expect(find.text('Menu').hitTestable(), findsNothing);
+    await _selectFood(tester);
     expect(find.byKey(const Key('add-es-kopi-susu')), findsNothing);
-    expect(find.byKey(const Key('add-roti-bakar-keju')), findsOneWidget);
+    expect(
+      find.byKey(const Key('add-roti-bakar-cokelat')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.text('3 item'), findsOneWidget);
 
     // At one, the stepper's minus is a delete that drops the line.
     await tester.tap(find.byTooltip('Hapus Roti Bakar Cokelat'));

@@ -6,6 +6,25 @@ The rule: POS never patches, forks or copies Rakit code. Each Rakit problem gets
 
 ## On Rakit main `c88a575` (after 0.12.1)
 
+### Category labels briefly blend into the chip fill
+
+Reproduced with Flutter 3.44.6 and `rakit_ui` Git revision `c88a5753b07f7e3eec8e7a698b11ed8f3969978e`. A cashier switching from **Semua** to **Makanan** should be able to read both labels throughout the change. The label colors switch immediately while the fills animate from the previous selection. This also occurs outside the POS scroll layout.
+
+To reproduce in a widget test, use the POS `buildTheme()` in a Material app and render `PaymentCategoryChips` with Semua (10) and Makanan (3). Start at index 0, update `selectedIndex` in `onSelected`, settle, then tap Makanan by touch. Pump once without advancing time, then advance to each elapsed time below. Repeat with `MediaQueryData(disableAnimations: true)`.
+
+The probe read each label's rendered `RichText` color and its enclosing animated box's current solid fill. Contrast uses (lighter luminance + 0.05) / (darker luminance + 0.05). The first frame pairs `#1F1B18` with `#221D1A` on Semua and `#FBFAF8` with `#FEFDFC` on Makanan.
+
+| Elapsed since selection | Semua | Makanan | Reduced motion, Semua / Makanan |
+| --- | --- | --- | --- |
+| 0 ms | 1.02:1 | 1.03:1 | 16.83:1 / 15.99:1 |
+| 16 ms | 4.13:1 | 2.55:1 | 16.83:1 / 15.99:1 |
+| 32 ms | 9.04:1 | 6.15:1 | 16.83:1 / 15.99:1 |
+| 150 ms | 16.83:1 | 15.99:1 | 16.83:1 / 15.99:1 |
+
+Upstream `from-pos` issue pending filing. No POS workaround or known fixing release. Link the issue, fix and release here when available. After upgrading, repeat the frame samples and the register category tests in both motion modes.
+
+### Navigation state
+
 `AdaptiveNavShell` keeps the body mounted when the layout crosses between the bottom bar, rail and sidebar ([#452](https://github.com/naufaldi/flutter_ui_payment/issues/452)), so rotating no longer returns the menu or history to the top. The pixel offset is kept (clamped to the new extent), not the same item in view, because column counts change; the cart was already host-owned and survives as before. POS covers this with rotation tests in `layout_test.dart` (menu and cart at 200% text on a phone, history on a tablet, each rotating away and back).
 
 ## On Rakit 0.12.1
