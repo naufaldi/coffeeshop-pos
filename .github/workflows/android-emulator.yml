@@ -89,11 +89,13 @@ jobs:
           curl -s -o /dev/null -w 'worker via proxy: %{http_code}\n' http://127.0.0.1:8788/v1/__pilot_probe || true
 
       - name: Boot tablet emulator
+        timeout-minutes: 25
         run: |
           tool/emulator/boot.sh tablet
           cat "$EMULATOR_ARTIFACTS/tablet-boot.env" >> "$GITHUB_ENV"
 
       - name: Pilot — install, launch, force-stop, relaunch
+        timeout-minutes: 20
         env:
           DEVICE_LABEL: tablet
         run: tool/emulator/pilot.sh apps/pos/build/release-apk/app-release.apk

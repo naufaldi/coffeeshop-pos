@@ -7,7 +7,9 @@ A small control server (also loopback only) lets the session script:
 
   POST /mode        {"mode": "block"|"forward"}  block answers 503 locally
   POST /drop-next   destroy the next sales:sync reply after the Worker answered
+  POST /drop-all    {"on": bool} destroy every sync reply (auto-retry proof)
   POST /hold-next   hold the next sales:sync reply until /release
+  POST /hold-all    {"on": bool} hold every sync reply until /release
   POST /release     let a held reply go
   POST /reset       clear counters and the last-request record
   GET  /status      counters plus a sanitized record of the last sync
@@ -38,7 +40,9 @@ class State:
         self.lock = threading.Lock()
         self.mode = "forward"
         self.drop_next = False
+        self.drop_all = False
         self.hold_next = False
+        self.hold_all = False
         self.hold_event = threading.Event()
         self.hold_event.set()
         self.held = 0
@@ -62,7 +66,9 @@ class State:
             return {
                 "mode": self.mode,
                 "drop_next": self.drop_next,
+                "drop_all": self.drop_all,
                 "hold_next": self.hold_next,
+                "hold_all": self.hold_all,
                 "held": self.held,
                 "held_since": self.held_since,
                 "sync_requests": self.sync_requests,
@@ -73,7 +79,9 @@ class State:
     def reset(self):
         with self.lock:
             self.drop_next = False
+            self.drop_all = False
             self.hold_next = False
+            self.hold_all = False
             self.held = 0
             self.held_since = None
             self.sync_requests = 0
@@ -247,10 +255,12 @@ class ProxyHandler(BaseHTTPRequestHandler):
             flags = replay_flags(reply_body)
             with STATE.lock:
                 STATE.sync_requests += 1
-                drop = STATE.drop_next
-                STATE.drop_next = False
-                hold = STATE.hold_next
-                STATE.hold_next = False
+                drop = STATE.drop_all or STATE.drop_next
+                if not STATE.drop_all:
+                    STATE.drop_next = False
+                hold = STATE.hold_all or STATE.hold_next
+                if not STATE.hold_all:
+                    STATE.hold_next = False
                 if hold:
                     STATE.hold_event.clear()
                     STATE.held += 1
@@ -348,10 +358,20 @@ class ControlHandler(BaseHTTPRequestHandler):
             with STATE.lock:
                 STATE.drop_next = True
             self._reply(200, STATE.status())
+        elif self.path == "/drop-all":
+            with STATE.lock:
+                STATE.drop_all = bool(payload.get("on"))
+            self._reply(200, STATE.status())
         elif self.path == "/hold-next":
             with STATE.lock:
                 STATE.hold_next = True
                 STATE.hold_event.clear()
+            self._reply(200, STATE.status())
+        elif self.path == "/hold-all":
+            with STATE.lock:
+                STATE.hold_all = bool(payload.get("on"))
+                if STATE.hold_all:
+                    STATE.hold_event.clear()
             self._reply(200, STATE.status())
         elif self.path == "/release":
             STATE.hold_event.set()

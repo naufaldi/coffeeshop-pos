@@ -108,14 +108,19 @@ tap_text() {
   return 1
 }
 
-# wait_text <query> [timeout-seconds] [flags]: PASS when the node appears.
+# wait_text <query> [timeout-seconds] [flags...]: flags and the timeout
+# may be given in either order. Returns 0 when the node appears.
 wait_text() {
   local query="$1"
-  local timeout="${2:-45}"
-  shift 2 || true
+  shift
+  local timeout=45 flags=()
+  local arg
+  for arg in "$@"; do
+    if [[ "$arg" =~ ^[0-9]+$ ]]; then timeout="$arg"; else flags+=("$arg"); fi
+  done
   local deadline=$((SECONDS + timeout))
   while [[ $SECONDS -lt $deadline ]]; do
-    if find_tap "$query" "$@" >/dev/null 2>&1; then
+    if find_tap "$query" ${flags[@]+"${flags[@]}"} >/dev/null 2>&1; then
       return 0
     fi
     sleep 2
@@ -201,4 +206,155 @@ secure_storage_key_count() {
   adb_cmd shell \
     "grep -o 'guest-capability\\.[A-Za-z0-9]*' /data/data/$PKG/shared_prefs/FlutterSecureStorage.xml 2>/dev/null | wc -l" \
     | tr -d '\r '
+}
+
+press_back() { adb_cmd shell input keyevent KEYCODE_BACK; sleep 1; }
+
+# wait_absent <query> [timeout] [flags...] (flags may precede the timeout)
+wait_absent() {
+  local query="$1"
+  shift
+  local timeout=30 flags=()
+  local arg
+  for arg in "$@"; do
+    if [[ "$arg" =~ ^[0-9]+$ ]]; then timeout="$arg"; else flags+=("$arg"); fi
+  done
+  local deadline=$((SECONDS + timeout))
+  while [[ $SECONDS -lt $deadline ]]; do
+    if ! find_tap "$query" ${flags[@]+"${flags[@]}"} >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+# tap_first <query...>: tap the first text that appears (exact matches).
+tap_first() {
+  local q
+  for q in "$@"; do
+    if find_tap "$q" >/dev/null 2>&1; then
+      tap_text "$q"
+      return 0
+    fi
+  done
+  echo "none of the candidate labels appeared: $*" >&2
+  return 1
+}
+
+# tap_edit_text: tap the (first) text field; real IME opens on device.
+tap_edit_text() {
+  local hit=""
+  local deadline=$((SECONDS + ${TAP_TIMEOUT:-45}))
+  while [[ $SECONDS -lt $deadline ]]; do
+    if hit="$(find_tap "" --class-required android.widget.EditText --any)"; then
+      local cx cy
+      cx="$(echo "$hit" | cut -d' ' -f1)"
+      cy="$(echo "$hit" | cut -d' ' -f2)"
+      note "tap text field at $cx,$cy"
+      adb_cmd shell input tap "$cx" "$cy"
+      sleep 2
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+screen_px() {
+  adb_cmd shell wm size | tr -d '\r' | tail -n 1 | sed 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/'
+}
+
+swipe_up() {
+  local xy x y
+  xy="$(screen_px)"
+  x="$(echo "$xy" | cut -d' ' -f1)"
+  y="$(echo "$xy" | cut -d' ' -f2)"
+  # Swipe in the left-center of the screen: the catalog on tablet split
+  # layouts, the full-width menu on phones.
+  adb_cmd shell input swipe $((x / 4)) $((y * 3 / 4)) $((x / 4)) $((y / 3)) 350
+  sleep 1
+}
+
+# tap_text_scrolled <query>: find by swiping the menu up until it appears.
+tap_text_scrolled() {
+  local query="$1"
+  local tries="${2:-8}"
+  local i
+  for i in $(seq 1 "$tries"); do
+    if find_tap "$query" >/dev/null 2>&1; then
+      tap_text "$query"
+      return 0
+    fi
+    swipe_up
+  done
+  find_tap "$query" >/dev/null 2>&1 && tap_text "$query"
+}
+
+# Rotation through Android settings, verified by the logical orientation
+# of a screenshot. Tablets are landscape-native and phones portrait-native,
+# so user_rotation degrees alone do not say which way is up: try 0 then 1
+# and check the captured frame's shape after each.
+logical_orientation() {
+  adb_cmd shell screencap -p /sdcard/_orientation.png >/dev/null 2>&1
+  adb_cmd exec-out cat /sdcard/_orientation.png 2>/dev/null | python3 -c \
+    'import struct, sys
+data = sys.stdin.read(24)
+if len(data) < 24:
+    sys.exit(1)
+width, height = struct.unpack(">II", data[16:24])
+print("landscape" if width > height else "portrait")'
+}
+
+set_logical_orientation() { # <portrait|landscape>
+  local want="$1" degrees
+  adb_cmd shell settings put system accelerometer_rotation 0
+  for degrees in 0 1; do
+    adb_cmd shell settings put system user_rotation "$degrees"
+    sleep 2
+    if [[ "$(logical_orientation)" == "$want" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+set_font_scale() {
+  adb_cmd shell settings put system font_scale "$1"
+  sleep 2
+  adb_cmd shell settings get system font_scale | tr -d '\r'
+}
+
+# Device clock by epoch seconds (root on emulator images). Formatting goes
+# through the device's own timezone so the setting lands on the right
+# wall-clock reading.
+device_epoch() {
+  adb_cmd shell date +%s | tr -d '\r '
+}
+
+set_device_epoch() {
+  local epoch="$1"
+  local stamp
+  stamp="$(python3 - "$epoch" <<'PY'
+import subprocess, sys, datetime
+from zoneinfo import ZoneInfo
+import os
+cmd = ["adb"]
+if os.environ.get("EMULATOR_SERIAL"):
+    cmd += ["-s", os.environ["EMULATOR_SERIAL"]]
+cmd += ["shell", "settings", "get", "system", "time_zone"]
+tz = subprocess.run(cmd, capture_output=True, text=True).stdout.strip() or "UTC"
+try:
+    zone = ZoneInfo(tz)
+except Exception:
+    zone = datetime.timezone.utc
+dt = datetime.datetime.fromtimestamp(int(sys.argv[1]), zone)
+print(dt.strftime("%m%d%H%M%Y.%S"))
+PY
+)"
+  adb_cmd shell settings put global auto_time 0
+  adb_cmd root >/dev/null 2>&1 || true
+  adb_cmd shell "date $stamp" >/dev/null 2>&1
+  sleep 1
+  device_epoch
 }

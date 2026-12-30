@@ -26,6 +26,7 @@ def main():
     parser.add_argument("query")
     parser.add_argument("--desc", action="store_true")
     parser.add_argument("--contains", action="store_true")
+    parser.add_argument("--any", action="store_true", help="match any value")
     parser.add_argument("--class-required", default="")
     args = parser.parse_args()
 
@@ -37,7 +38,9 @@ def main():
         if args.class_required and node.get("class") != args.class_required:
             continue
         value = node.get(attr) or ""
-        if args.contains:
+        if args.any:
+            pass
+        elif args.contains:
             if args.query not in value:
                 continue
         elif value != args.query:
