@@ -90,14 +90,21 @@ d1_check_count() { # <name> <sql-returning-one-count> <expected>
 # ---------- device helpers ----------
 
 enter_guest() {
-  if find_tap "Semua, 10 item" >/dev/null 2>&1; then return 0; fi
+  # Register-only signal: the Riwayat nav button exists in every register
+  # layout (grid or row, any text scale) and never on the launch screen.
+  # (Category chip labels vary: 'Semua, 10 item' in the grid layout but a
+  # count-less merged label in the large-text row layout, which is how
+  # run 6 lost every fresh entry.) Poll generously for cold starts.
+  if find_tap "Riwayat" >/dev/null 2>&1; then return 0; fi
   tap_label "Coba Coffeeshop" || return 1
   settle 2
-  local deadline=$((SECONDS + 30))
+  local deadline=$((SECONDS + 60))
   while [[ $SECONDS -lt $deadline ]]; do
-    find_tap "Semua, 10 item" >/dev/null 2>&1 && return 0
+    find_tap "Riwayat" >/dev/null 2>&1 && return 0
     sleep 2
   done
+  dump_ui "enter_guest_failed"
+  shot "enter_guest_failed"
   return 1
 }
 
