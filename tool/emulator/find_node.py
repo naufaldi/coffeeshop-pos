@@ -29,6 +29,8 @@ def main():
     parser.add_argument("--desc", action="store_true")
     parser.add_argument("--contains", action="store_true")
     parser.add_argument("--any", action="store_true", help="match any value")
+    parser.add_argument("--smallest", action="store_true",
+                        help="prefer the smallest clickable match (chip labels)")
     parser.add_argument("--class-required", default="")
     args = parser.parse_args()
 
@@ -52,7 +54,7 @@ def main():
             continue
         x1, y1, x2, y2 = (int(v) for v in bounds.groups())
         area = (x2 - x1) * (y2 - y1)
-        ranking = (node.get("clickable") == "true", area)
+        ranking = (node.get("clickable") == "true", -area if args.smallest else area)
         if best is None or ranking > best[0]:
             best = (ranking, (x1 + x2) // 2, (y1 + y2) // 2, node.get("bounds"))
     if best is None:

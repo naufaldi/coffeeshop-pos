@@ -12,7 +12,7 @@ publication or uploaded as a release.
 | --- | --- |
 | `boot.sh` | GitHub-runner AVD setup: KVM, system image, tablet/phone boot, size/density verdict. |
 | `pilot.sh` | Tablet boot mechanics: install, launch, guest entry, `am force-stop`, relaunch. A pilot pass is not product evidence. |
-| `session.sh` | The full fault + checkout session (tablet and phone). Added after the pilot passes on a runner. |
+| `session.sh` | The full fault + checkout session (tablet and phone): rotation, 200% text keyboard flow, restart payload identity, lost/held replies, reset, quota, expiry, delayed attach, D1 comparisons. |
 | `proxy.py` | Loopback fault proxy: forward, block (503), drop or hold the next `sales:sync` reply. Logs sale IDs and payload hashes only, never credentials. |
 | `db_snapshot.py` | Sanitized on-device SQLite snapshot (sale identity + payload SHA-256 + visit IDs) and before/after comparison across a restart. |
 | `find_node.py` | Picks a uiautomator node's tap centre by text/content-desc. |

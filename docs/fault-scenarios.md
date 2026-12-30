@@ -1,6 +1,6 @@
 # Fault scenarios: tablet sync against local Worker and D1
 
-These scripts check cash and manual QR receipts when the network, the app process or the server's reply fails. Admission caps and expiry cleanup (#7) are enforced by the API and covered by its tests; the on-device quota script still belongs to the device session in #9.
+These scripts check cash and manual QR receipts when the network, the app process or the server's reply fails. Admission caps and expiry cleanup (#7) are enforced by the API and covered by its tests; the on-device quota and expiry scripts run in the emulator session described below (#9).
 
 The tablet stays the source of truth. With test sync on, each sale commits its receipt and one upload-queue entry in the same SQLite transaction. The queue entry holds the exact sale payload, so every retry sends the same sale ID and bytes. A sale is marked **Tersinkron** only after the server acknowledges that sale for the active visit. Reset bumps a visit generation in the same transaction that deletes the sales and the queue, so a reply for the old visit changes nothing.
 
@@ -47,7 +47,50 @@ pnpm exec wrangler d1 execute DB --local --command \
 
 `apps/pos/test/sync_test.dart` runs on every `flutter test` with an in-memory server and covers: receipt and queue entry committed together (a failed write leaves neither, a double tap saves one), the queue surviving a restart unchanged, a lost reply with a second sale during the outage, a refused sale (`conflict`) and a refused visit (`unauthorized`) shown and never retried while cash keeps working, a late reply after reset, upgrading a local-only v1 database without changing its receipts, capped backoff with jitter and no polling, visit creation at offline launch, renewal of an expired first attach on tap (double tap included), a lost attach reply and a throttled attach keeping its bootstrap ID, and reset during first visit creation.
 
-## On the tablet emulator
+## Automated emulator session (GitHub-hosted)
+
+[`.github/workflows/android-emulator.yml`](../.github/workflows/android-emulator.yml)
+runs the same scripts against release APKs on standard GitHub-hosted Linux
+emulators (tablet 2560×1600@320 — 800 dp shortest side — and a phone),
+with the local Worker/D1 and a loopback fault proxy
+([`tool/emulator/`](../tool/emulator/README.md)) on the same runner. The
+pilot job proves boot/install/force-stop mechanics on emulator-path PRs;
+the full job (manual dispatch `mode=full`, or the `emulator-full` PR label)
+runs `tool/emulator/session.sh` on the tablet, then the phone. Per-criterion
+verdicts and evidence links live in [device evidence](device-evidence.md);
+a failed boot is an infrastructure failure, never a product result.
+
+Beyond the manual steps below, the session scripts these fault cases on
+device, comparing local history with D1 after each:
+
+- **Lost reply, then restart** — the proxy drops every `sales:sync` reply
+  (auto-retry attempts included) while the app is online, the sale stays
+  **Tersimpan di perangkat**, a second sale is taken offline, and after a
+  force-stop and reconnect both sync once; the proxy log proves the retry
+  resent byte-identical payloads and the Worker answered `replayed: true`.
+- **Reset during upload** — every sync reply is held (the Worker has
+  already committed) while the cashier cancels the reset dialog (sale
+  intact), then confirms it; the held reply landing afterwards changes
+  nothing in the new visit, whose next sale syncs to a new sandbox.
+- **Quota** — after one real synced sale, the runner's throwaway D1 is
+  seeded with 29 synthetic sales for that sandbox (the documented
+  30-per-sandbox cap, stated in the evidence). The next device sale syncs
+  to `quota_exceeded`: the receipt shows **Perlu dicek**, cash keeps
+  working, and D1 stays at 30 rows.
+- **Expiry** — the sandbox's `expires_at` in the throwaway D1 is moved
+  into the past; the next sync stops with `sandbox_expired`, the sync
+  sheet shows **Sinkronisasi berhenti**, and receipts stay local.
+- **11-minute delayed attach** — the emulator clock is set 11 minutes
+  back, a bootstrap ID is persisted against a blocked proxy, sales are
+  taken offline, the clock is restored and the first attach is refused
+  `bootstrap_expired`; the cashier taps **Sinkronkan sekarang**, the same
+  visit renews its bootstrap ID and the queued sales sync once, payloads
+  unchanged.
+- **Foreign credential** — a random capability (never printed) uploading
+  to the device's sandbox gets `401 unauthorized` from the loopback
+  Worker, matching the app-level proof in the live sync tests above.
+
+## On the tablet emulator by hand
 
 Start the API as above, then run the app with sync on:
 
@@ -65,4 +108,4 @@ flutter run --dart-define=SYNC_API_URL=http://10.0.2.2:8787/v1
 
 A refused sale shows **Perlu dicek** on its receipt and **Ditolak server** in the sync sheet; a refused or expired visit shows **Sinkronisasi berhenti**. In both cases cash keeps working and receipts stay on the tablet until reset.
 
-The orb used to build this has no Android emulator, so steps 1–5 have not been run on a device yet.
+Steps 1–5 are what the automated session above runs on the emulators; run them by hand the same way against a local emulator and Worker.

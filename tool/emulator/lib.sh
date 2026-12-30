@@ -276,6 +276,17 @@ swipe_up() {
   sleep 1
 }
 
+# tap_label <query>: exact label first (short wait), then contains. Some
+# widgets fold counts or suffixes into their semantics label, so the
+# exact form is not always what the device reports.
+tap_label() {
+  local query="$1"
+  if TAP_TIMEOUT=12 tap_text "$query"; then
+    return 0
+  fi
+  tap_text "$query" --contains
+}
+
 # tap_text_scrolled <query>: find by swiping the menu up until it appears.
 tap_text_scrolled() {
   local query="$1"
@@ -286,9 +297,17 @@ tap_text_scrolled() {
       tap_text "$query"
       return 0
     fi
+    if find_tap "$query" --contains >/dev/null 2>&1; then
+      tap_text "$query" --contains
+      return 0
+    fi
     swipe_up
   done
-  find_tap "$query" >/dev/null 2>&1 && tap_text "$query"
+  if find_tap "$query" >/dev/null 2>&1; then
+    tap_text "$query"
+    return 0
+  fi
+  find_tap "$query" --contains >/dev/null 2>&1 && tap_text "$query" --contains
 }
 
 # Rotation through Android settings, verified by the logical orientation
