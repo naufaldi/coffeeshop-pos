@@ -225,4 +225,45 @@ describe("local D1", () => {
     expect(await response.json()).toEqual({ error: "sandbox_expired" })
     expect(await saleRows(sandboxId)).toEqual([])
   })
+
+  it("resetting an expired sandbox through the Worker returns 410 and leaves its rows unchanged", async () => {
+    const { visit, sandboxId } = await attach()
+    const sale = specSale()
+    expect((await worker.sync(sandboxId, visit.capability, { visitId: visit.visitId, sales: [sale] })).status).toBe(200)
+    await env.DB.prepare("UPDATE sandbox SET expires_at = ? WHERE sandbox_id = ?")
+      .bind(Date.now() - 1, sandboxId)
+      .run()
+    const sandboxRow = () => env.DB.prepare("SELECT * FROM sandbox WHERE sandbox_id = ?").bind(sandboxId).first()
+    const before = await sandboxRow()
+    const salesBefore = await saleRows(sandboxId)
+
+    const response = await worker.revoke(sandboxId, visit.capability)
+    expect(response.status).toBe(410)
+    expect(await response.json()).toEqual({ error: "sandbox_expired" })
+    expect(await sandboxRow()).toEqual(before)
+    expect(await saleRows(sandboxId)).toEqual(salesBefore)
+  })
+
+  it("the D1 revoke write itself refuses at expiry and revokes one millisecond earlier", async () => {
+    const { sandboxId } = await attach()
+    const row = (await env.DB.prepare("SELECT capability_digest, expires_at FROM sandbox WHERE sandbox_id = ?")
+      .bind(sandboxId)
+      .first<{ capability_digest: string; expires_at: number }>())!
+    const revoke = (now: number) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const store = yield* Store
+          return yield* store.revokeSandbox(sandboxId, row.capability_digest, now)
+        }).pipe(Effect.provide(d1Store(env.DB)))
+      )
+    const revokedAt = async () =>
+      (await env.DB.prepare("SELECT revoked_at FROM sandbox WHERE sandbox_id = ?")
+        .bind(sandboxId)
+        .first<{ revoked_at: number | null }>())!.revoked_at
+
+    await revoke(row.expires_at)
+    expect(await revokedAt()).toBeNull()
+    await revoke(row.expires_at - 1)
+    expect(await revokedAt()).toBe(row.expires_at - 1)
+  })
 })

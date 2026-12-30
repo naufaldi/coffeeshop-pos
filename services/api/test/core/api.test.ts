@@ -139,6 +139,56 @@ describe("guest authorization", () => {
     expect((await syncOne(api, sandboxId, visit.capability, visit.visitId)).status).toBe(200)
   })
 
+  it("resetting an expired sandbox returns 410 and changes nothing; the last live millisecond still revokes", async () => {
+    const { api, clock, store, attach } = setup()
+    const live = await attach()
+    const expired = await attach()
+    const other = await attach()
+    const sale = specSale()
+    expect((await syncOne(api, expired.sandboxId, expired.visit.capability, expired.visit.visitId, sale)).status).toBe(
+      200
+    )
+    const expiredRow = { ...store.sandboxes.get(expired.sandboxId)! }
+    const storedSale = [...store.sales.values()][0]
+
+    // One millisecond before expiry the reset still revokes.
+    clock.at += 24 * hour - 1
+    expect((await api.revoke(live.sandboxId, live.visit.capability)).status).toBe(204)
+    expect(store.sandboxes.get(live.sandboxId)?.revokedAt).toBe(clock.at)
+
+    // At exactly 24 hours the sandbox is expired: a foreign credential is
+    // still 401, the owner's reset is 410, and no row changes.
+    clock.at += 1
+    const foreign = await api.revoke(expired.sandboxId, other.visit.capability)
+    expect(foreign.status).toBe(401)
+    expect(await foreign.json()).toEqual({ error: "unauthorized" })
+    const refused = await api.revoke(expired.sandboxId, expired.visit.capability)
+    expect(refused.status).toBe(410)
+    expect(await refused.json()).toEqual({ error: "sandbox_expired" })
+    expect(store.sandboxes.get(expired.sandboxId)).toEqual(expiredRow)
+    expect([...store.sales.values()]).toEqual([storedSale])
+
+    // Repeating the reset after expiry also changes nothing.
+    clock.at += hour
+    expect((await api.revoke(expired.sandboxId, expired.visit.capability)).status).toBe(410)
+    expect(store.sandboxes.get(expired.sandboxId)).toEqual(expiredRow)
+
+    // Repeating an earlier valid reset stays 204 and keeps its first time.
+    expect((await api.revoke(live.sandboxId, live.visit.capability)).status).toBe(204)
+    expect(store.sandboxes.get(live.sandboxId)?.revokedAt).toBe(expiredRow.expiresAt - 1)
+  })
+
+  it("replaying the bootstrap of an expired sandbox returns 410 sandbox_expired and changes nothing", async () => {
+    const { api, clock, store, attach } = setup()
+    const { visit, sandboxId } = await attach()
+    const row = { ...store.sandboxes.get(sandboxId)! }
+    clock.at += 24 * hour
+    const replay = await api.bootstrap(visit)
+    expect(replay.status).toBe(410)
+    expect(await replay.json()).toEqual({ error: "sandbox_expired" })
+    expect(store.sandboxes.get(sandboxId)).toEqual(row)
+  })
+
   it("does not accept a guest capability on admin routes", async () => {
     const { send, attach } = setup()
     const { visit } = await attach()

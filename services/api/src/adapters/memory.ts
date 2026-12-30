@@ -61,7 +61,12 @@ export const memoryStore = () => {
       revokeSandbox: (sandboxId, capabilityDigest, now) =>
         step(() => {
           const row = sandboxes.get(sandboxId)
-          if (row !== undefined && row.capabilityDigest === capabilityDigest && row.revokedAt === null) {
+          if (
+            row !== undefined &&
+            row.capabilityDigest === capabilityDigest &&
+            row.revokedAt === null &&
+            now < row.expiresAt
+          ) {
             sandboxes.set(sandboxId, { ...row, revokedAt: now })
           }
         }),

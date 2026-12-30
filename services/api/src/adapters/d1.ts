@@ -144,9 +144,9 @@ export const d1Store = (db: D1Database) =>
           db
             .prepare(
               `UPDATE sandbox SET revoked_at = ?
-           WHERE sandbox_id = ? AND capability_digest = ? AND revoked_at IS NULL`
+           WHERE sandbox_id = ? AND capability_digest = ? AND revoked_at IS NULL AND expires_at > ?`
             )
-            .bind(now, sandboxId, capabilityDigest)
+            .bind(now, sandboxId, capabilityDigest, now)
             .run()
         ).pipe(Effect.asVoid),
 
