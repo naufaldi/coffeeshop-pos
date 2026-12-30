@@ -1,5 +1,13 @@
 # Coffeeshop POS
 
+## Using Rakit UI in the register
+
+Start with a real cashier task. Use the public `rakit_ui` API from a published release or the exact upstream Git revision in the lockfile (currently `c88a575`, after v0.12.1). Never clone a component, patch the package, import private implementation files or use a local dependency override.
+
+POS owns order state, filtering, scrolling and screen composition. Exercise the kit's API and theme in that flow. Check responsive layouts, large text, touch targets, semantics and motion including reduced motion. Isolate suspected kit defects with the same public API and theme before attributing them to Rakit.
+
+Record confirmed gaps in [docs/rakit-gaps.md](docs/rakit-gaps.md) with revision, reproduction, expected and actual behavior, evidence and upstream `from-pos` issue status. Link the issue when filed. Mark only necessary temporary workarounds with `// TODO(rakit#<issue>)`. Track the fixing revision and release, upgrade the pin, retest the original flow and remove the workaround.
+
 ## Device and emulator runs
 
 Android builds, installs and emulator trials are slow, so plan device runs to do the fewest of each that answer the question. Required checks, such as the full local suite and the release spot check, still run.

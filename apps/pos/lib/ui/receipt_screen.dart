@@ -3,6 +3,7 @@ import 'package:rakit_ui/rakit_ui.dart';
 
 import '../domain/models.dart';
 import '../register/register_controller.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 class ReceiptScreen extends StatelessWidget {
@@ -128,7 +129,18 @@ class ReceiptScreen extends StatelessWidget {
                             children: [
                               Expanded(flex: 5, child: receipt),
                               SizedBox(width: gutter),
-                              Expanded(flex: 4, child: status),
+                              Expanded(
+                                flex: 4,
+                                child: DecoratedBox(
+                                  decoration: cardDecoration(theme),
+                                  child: Padding(
+                                    padding: EdgeInsets.all(
+                                      theme.space(PaymentSpace.section),
+                                    ),
+                                    child: status,
+                                  ),
+                                ),
+                              ),
                             ],
                           )
                         else ...[

@@ -1,9 +1,23 @@
 import 'dart:io';
 
 import 'package:coffeeshop_pos/services/fixture.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('each menu item has a bundled photograph', () async {
+    final fixture = CatalogFixture.parse(File(catalogAsset).readAsStringSync());
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    expect(
+      manifest.listAssets(),
+      containsAll([
+        for (final item in fixture.items) 'assets/menu/${item.id}.webp',
+      ]),
+    );
+  });
+
   test('the bundled catalog is byte-identical to fixtures/', () {
     expect(
       File(catalogAsset).readAsStringSync(),

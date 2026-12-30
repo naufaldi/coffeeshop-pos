@@ -35,6 +35,12 @@ class RegisterController extends ChangeNotifier {
   bool saving = false;
   RegisterSection section = RegisterSection.menu;
   MenuCategory? category;
+  String searchQuery = '';
+
+  /// Bumped whenever the category or literal search query changes, so the
+  /// menu list can jump back to the top while retapping the active category
+  /// keeps the scroll position.
+  int catalogFilterRevision = 0;
 
   /// Shown when the last save failed; the cart is kept.
   String? saveError;
@@ -106,16 +112,38 @@ class RegisterController extends ChangeNotifier {
   }
 
   void filter(MenuCategory? value) {
+    if (category == value) return;
     category = value;
+    catalogFilterRevision++;
     notifyListeners();
   }
 
-  List<CatalogItem> get visibleCatalog => category == null
-      ? catalog
-      : [
-          for (final item in catalog)
-            if (item.category == category) item,
-        ];
+  void setSearchQuery(String value) {
+    if (searchQuery == value) return;
+    searchQuery = value;
+    catalogFilterRevision++;
+    notifyListeners();
+  }
+
+  void clearFilters() {
+    if (category == null && searchQuery.isEmpty) return;
+    category = null;
+    searchQuery = '';
+    catalogFilterRevision++;
+    notifyListeners();
+  }
+
+  List<CatalogItem> get visibleCatalog {
+    final normalized = searchQuery.trim().toLowerCase();
+    if (category == null && normalized.isEmpty) return catalog;
+    return [
+      for (final item in catalog)
+        if ((category == null || item.category == category) &&
+            (normalized.isEmpty ||
+                item.name.toLowerCase().contains(normalized)))
+          item,
+    ];
+  }
 
   // Cart
 
@@ -136,12 +164,13 @@ class RegisterController extends ChangeNotifier {
   int get cartCount => _cart.values.fold(0, (sum, q) => sum + q);
 
   void add(String itemId) {
-    if (quantityOf(itemId) >= maxLineQuantity) return;
+    if (saving || quantityOf(itemId) >= maxLineQuantity) return;
     _cart[itemId] = quantityOf(itemId) + 1;
     _cartChanged();
   }
 
   void decrement(String itemId) {
+    if (saving) return;
     final next = quantityOf(itemId) - 1;
     if (next < 0) return;
     if (next == 0) {
@@ -152,7 +181,14 @@ class RegisterController extends ChangeNotifier {
     _cartChanged();
   }
 
+  void removeLine(String itemId) {
+    if (saving || !_cart.containsKey(itemId)) return;
+    _cart.remove(itemId);
+    _cartChanged();
+  }
+
   void clearCart() {
+    if (saving || _cart.isEmpty) return;
     _cart.clear();
     _cartChanged();
   }
@@ -347,6 +383,9 @@ class RegisterController extends ChangeNotifier {
     saveError = null;
     sales = _examples;
     section = RegisterSection.menu;
+    category = null;
+    searchQuery = '';
+    catalogFilterRevision++;
     notifyListeners();
     unawaited(syncNow());
     return true;

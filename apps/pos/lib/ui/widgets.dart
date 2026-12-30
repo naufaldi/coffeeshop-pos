@@ -1,5 +1,5 @@
-/// Layout helpers, the product art stand-in and the order line, built on
-/// Rakit tokens and widgets.
+/// Layout helpers, isolated menu photos and the order line, built on
+/// Rakit tokens and public controls.
 library;
 
 import 'package:flutter/material.dart';
@@ -7,7 +7,6 @@ import 'package:rakit_ui/rakit_ui.dart';
 
 import '../domain/models.dart';
 import '../register/register_controller.dart';
-import 'theme.dart';
 
 String rupiah(int amount) => const MoneyFormat('id').format(Money.idr(amount));
 
@@ -18,13 +17,12 @@ String saleStorageMessage(RegisterController register) =>
     ? 'Penjualan tersimpan di perangkat ini dan masuk antrean sinkronisasi.'
     : 'Penjualan tersimpan hanya di perangkat ini, meski ada internet.';
 
-/// Minimum width for the register sidebar.
-const wideBreakpoint = 840.0;
+String unitLabelFor(RegisterController register, String itemId) {
+  final item = register.catalog.where((i) => i.id == itemId).firstOrNull;
+  return item?.category == MenuCategory.food ? 'porsi' : 'gelas';
+}
 
-/// Matches Rakit's sidebar cutoff so the app bar doesn't repeat its brand.
-bool isWide(BuildContext context) =>
-    MediaQuery.sizeOf(context).width >= wideBreakpoint &&
-    MediaQuery.sizeOf(context).height >= 480;
+const railBreakpoint = 840.0;
 
 /// Too short for tall tiles or a side cart, even on a wide landscape phone.
 bool isShort(BuildContext context) => MediaQuery.sizeOf(context).height < 500;
@@ -40,7 +38,7 @@ bool armsLength(BuildContext context) =>
     isTablet(context) && !PaymentType.isLarge(context);
 
 /// Wide enough for the menu and the order ticket side by side, including a
-/// tablet held upright (800 dp) that has no room for the sidebar too.
+/// tablet held upright (800 dp) that has no room for the rail too.
 bool isSplit(BuildContext context) =>
     MediaQuery.sizeOf(context).width >= splitBreakpoint && !isShort(context);
 
@@ -73,112 +71,142 @@ class SyncBadge extends StatelessWidget {
   };
 }
 
-/// A product's picture: its category glyph on the neutral grey tile, the
-/// stand-in for a product photo. Clipped by the slot it sits in.
+/// Isolated product photograph shared by menu cards and order lines.
+/// Decorative only so the surrounding control speaks the product once.
 class ProductArt extends StatelessWidget {
-  const ProductArt(this.category, {super.key, this.size});
+  const ProductArt(this.itemId, {super.key});
 
-  final MenuCategory category;
-
-  /// Square size; null fills the parent.
-  final double? size;
+  final String itemId;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = PaymentTheme.of(context);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: theme.surfaceMuted,
-        borderRadius: theme.controlBorderRadius,
-      ),
-      child: LayoutBuilder(
-        builder: (context, box) => Icon(
-          categoryIcon(category),
-          color: theme.textSecondary,
-          size: box.biggest.shortestSide.isFinite
-              ? box.biggest.shortestSide * 0.45
-              : 24,
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Image.asset(
+    'assets/menu/$itemId.webp',
+    fit: BoxFit.contain,
+    filterQuality: FilterQuality.medium,
+    excludeFromSemantics: true,
+  );
 }
 
-/// A line in the order: thumbnail, name, unit price, line total and Rakit's
-/// stepper, whose minus turns into delete at one.
+/// A line in the order ticket: isolated thumbnail, name, right-aligned line
+/// amount, unit price per gelas/porsi, pill stepper and per-line remove.
 class OrderLine extends StatelessWidget {
-  const OrderLine({super.key, required this.line, required this.category});
+  const OrderLine({super.key, required this.line});
 
   final SaleLine line;
-  final MenuCategory category;
 
   @override
   Widget build(BuildContext context) {
     final register = RegisterScope.of(context);
     final theme = PaymentTheme.of(context);
     final type = PaymentType.of(context);
+    final l10n = PaymentLocalizations.of(context);
     final gap = theme.space(PaymentSpace.block);
     final large = PaymentType.isLarge(context);
-    return Container(
-      padding: EdgeInsets.all(gap),
+    final unit = unitLabelFor(register, line.itemId);
+    final disabled = register.saving;
+
+    final pillStepper = DecoratedBox(
       decoration: BoxDecoration(
-        color: theme.surface,
-        borderRadius: theme.controlBorderRadius,
-        border: Border.all(color: theme.outline),
+        color: theme.surfaceMuted,
+        borderRadius: theme.tagBorderRadius,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              if (!large) ...[
-                ProductArt(category, size: isTablet(context) ? 64 : 56),
-                SizedBox(width: gap),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      line.name,
-                      style: type.label.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                    SizedBox(height: theme.space(PaymentSpace.inline)),
-                    Text(
-                      '${line.quantity} × ${rupiah(line.unitPriceIdr)}',
-                      style: type.tabular(type.caption),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          PaymentIconButton(
+            key: Key('ticket-dec-${line.itemId}'),
+            icon: Icons.remove,
+            tooltip: l10n.decreaseQuantity(line.name),
+            onPressed: disabled ? null : () => register.decrement(line.itemId),
           ),
-          SizedBox(height: theme.space(PaymentSpace.related)),
-          OverflowBar(
-            alignment: MainAxisAlignment.spaceBetween,
-            overflowAlignment: OverflowBarAlignment.start,
-            spacing: gap,
-            overflowSpacing: theme.space(PaymentSpace.related),
-            children: [
-              AmountText(
-                Money.idr(line.totalIdr),
-                variant: AmountTextVariant.total,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 28),
+            child: Semantics(
+              container: true,
+              label: l10n.quantityValue(line.name, line.quantity),
+              liveRegion: true,
+              excludeSemantics: true,
+              child: Text(
+                '${line.quantity}',
+                textAlign: TextAlign.center,
+                style: type.tabular(type.heading),
               ),
-              PaymentQuantityStepper(
-                value: line.quantity,
-                max: maxLineQuantity,
-                itemLabel: line.name,
-                onChanged: (next) => next > line.quantity
-                    ? register.add(line.itemId)
-                    : register.decrement(line.itemId),
-                onRemove: () => register.decrement(line.itemId),
-              ),
-            ],
+            ),
+          ),
+          PaymentIconButton(
+            key: Key('ticket-inc-${line.itemId}'),
+            icon: Icons.add,
+            tooltip: l10n.increaseQuantity(line.name),
+            onPressed: disabled || line.quantity >= maxLineQuantity
+                ? null
+                : () => register.add(line.itemId),
           ),
         ],
       ),
+    );
+
+    final removeButton = PaymentIconButton(
+      key: Key('remove-${line.itemId}'),
+      icon: Icons.delete_outline,
+      tooltip: l10n.removeItem(line.name),
+      onPressed: disabled ? null : () => register.removeLine(line.itemId),
+    );
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!large) ...[
+          Container(
+            width: isTablet(context) ? 56 : 52,
+            height: isTablet(context) ? 56 : 52,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: theme.surface,
+              borderRadius: theme.controlBorderRadius,
+              border: Border.all(color: theme.outline),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: ProductArt(line.itemId),
+          ),
+          SizedBox(width: gap),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      line.name,
+                      style: type.label.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  SizedBox(width: theme.space(PaymentSpace.related)),
+                  AmountText(
+                    Money.idr(line.totalIdr),
+                    variant: AmountTextVariant.total,
+                  ),
+                ],
+              ),
+              SizedBox(height: theme.space(PaymentSpace.inline)),
+              Text(
+                '${rupiah(line.unitPriceIdr)} / $unit',
+                style: type.tabular(type.caption),
+              ),
+              SizedBox(height: theme.space(PaymentSpace.related)),
+              OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                overflowAlignment: OverflowBarAlignment.end,
+                spacing: theme.space(PaymentSpace.related),
+                overflowSpacing: theme.space(PaymentSpace.inline),
+                children: [pillStepper, removeButton],
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

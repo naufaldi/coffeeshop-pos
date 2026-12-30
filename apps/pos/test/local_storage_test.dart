@@ -90,7 +90,7 @@ void main() {
   }
 
   Future<void> openHistory(WidgetTester tester) async {
-    await tester.tap(find.text('Riwayat').last);
+    await tester.tap(find.byKey(const Key('nav-history')));
     await tester.pumpAndSettle();
   }
 
@@ -271,7 +271,7 @@ void main() {
     expect(error, findsOneWidget);
 
     await tap(back);
-    await tap(find.byTooltip('Kurangi Es Kopi Susu'));
+    await tap(find.byKey(const Key('ticket-dec-es-kopi-susu')));
     await tap(checkout);
     expect(find.text('1× Es Kopi Susu'), findsOneWidget);
     expect(error, findsNothing);
@@ -384,7 +384,7 @@ void main() {
     // Numbering continues from the stored sales.
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Kasir').last);
+    await tester.tap(find.byKey(const Key('nav-menu')));
     await tester.pumpAndSettle();
     await addItems(tester, ['kopi-tubruk']);
     await payCash(tester, 'cash-exact');
@@ -401,7 +401,7 @@ void main() {
     await addItems(tester, ['cappuccino']);
 
     Future<void> tapReset() async {
-      await tester.tap(find.text('Demo').last);
+      await tester.tap(find.byKey(const Key('nav-demo')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('reset-demo')));
       await tester.pumpAndSettle();
@@ -443,7 +443,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    await tester.tap(find.text('Kasir').last);
+    await tester.tap(find.byKey(const Key('nav-menu')));
     await tester.pumpAndSettle();
     expect(find.text('Belum ada pesanan'), findsNothing, reason: 'order kept');
 
@@ -465,7 +465,7 @@ void main() {
     await openHistory(tester);
     expect(find.byKey(const Key('sale-CS-0001')), findsNothing);
     expect(find.byKey(const Key('sale-CONTOH-03')), findsOneWidget);
-    await tester.tap(find.text('Kasir').last);
+    await tester.tap(find.byKey(const Key('nav-menu')));
     await tester.pumpAndSettle();
     await addItems(tester, ['pisang-goreng']);
     await payCash(tester, 'cash-exact');

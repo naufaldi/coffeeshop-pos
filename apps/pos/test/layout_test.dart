@@ -7,7 +7,6 @@ import 'package:coffeeshop_pos/ui/history_screen.dart';
 import 'package:coffeeshop_pos/ui/sync_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rakit_ui/rakit_ui.dart';
 
 /// PRD P6: every step of the flow stays usable on phone and tablet, in both
 /// orientations, at 200% text. A layout overflow fails the test.
@@ -67,14 +66,18 @@ void main() {
       if (name == 'wide phone landscape') {
         tester.view.physicalSize = const Size(915, 479);
         await tester.pumpAndSettle();
-        expect(find.byType(NavSidebar), findsNothing);
-        expect(find.widgetWithText(AppBar, 'Coffeeshop'), findsOneWidget);
+        expect(
+          tester.getCenter(find.byKey(const Key('nav-history'))).dx,
+          lessThan(tester.getRect(find.byType(CustomScrollView)).left),
+        );
 
-        // At the exact cutoff the full sidebar returns and carries the brand.
+        // Crossing the 480 dp height cutoff keeps the rail left of the menu.
         tester.view.physicalSize = const Size(915, 480);
         await tester.pumpAndSettle();
-        expect(find.byType(NavSidebar), findsOneWidget);
-        expect(find.widgetWithText(AppBar, 'Kasir'), findsOneWidget);
+        expect(
+          tester.getCenter(find.byKey(const Key('nav-history'))).dx,
+          lessThan(tester.getRect(find.byType(CustomScrollView)).left),
+        );
         tester.view.physicalSize = size;
         await tester.pumpAndSettle();
       }
@@ -98,7 +101,7 @@ void main() {
       expect(find.text('Struk CS-0001'), findsOneWidget);
       await tap(const Key('new-sale'));
 
-      await tester.tap(find.text('Riwayat').last);
+      await tester.tap(find.byKey(const Key('nav-history')));
       await tester.pumpAndSettle();
       // The whole card opens the receipt, including its amount.
       final amount = find.descendant(
@@ -116,12 +119,42 @@ void main() {
       expect(find.byType(SyncSheet), findsOneWidget);
       Navigator.of(tester.element(find.byType(SyncSheet))).pop();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Demo').last);
+      await tester.tap(find.byKey(const Key('nav-demo')));
       await tester.pumpAndSettle();
     });
   }
 
-  // Issue 10: rotation swaps the shell layout (bottom bar, rail, sidebar).
+  testWidgets('tablet rail preserves space for the photo grid', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(839, 800);
+    await tester.pumpWidget(CoffeeshopApp(services: fakeServices()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('start-guest')));
+    await tester.pumpAndSettle();
+    for (final (width, columns) in [(839, 2), (840, 2), (1024, 2), (1280, 3)]) {
+      tester.view.physicalSize = Size(width.toDouble(), 800);
+      await tester.pumpAndSettle();
+      final menu = tester.getRect(find.byType(CustomScrollView));
+      final nav = tester.getCenter(find.byKey(const Key('nav-history')));
+      expect(nav.dx < menu.left, width >= 840);
+      expect(menu.width, greaterThanOrEqualTo(400));
+      final tiles = find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('card-'),
+      );
+      final first = tester.getRect(tiles.first);
+      expect(first.width, greaterThanOrEqualTo(168));
+      expect(tester.getTopLeft(tiles.at(columns - 1)).dy, first.top);
+      expect(
+        tester.getTopLeft(tiles.at(columns)).dy,
+        greaterThan(first.bottom),
+      );
+    }
+  });
+
+  // Issue 10: rotation swaps the shell layout (bottom bar, rail).
   // The menu position and the unpaid cart survive the round trip.
   testWidgets('rotation keeps cart and menu scroll, 200% text', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
@@ -194,7 +227,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('start-guest')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Riwayat'));
+    await tester.tap(find.byKey(const Key('nav-history')));
     await tester.pumpAndSettle();
 
     final history = find
@@ -208,7 +241,7 @@ void main() {
     await tester.pump();
     expect(offset(), closeTo(200, 0.5));
 
-    // Tablet on its side: the bottom bar becomes the sidebar.
+    // Tablet on its side: the bottom bar becomes the rail.
     tester.view.physicalSize = const Size(1280, 800);
     await tester.pumpAndSettle();
     expect(offset(), greaterThan(0));

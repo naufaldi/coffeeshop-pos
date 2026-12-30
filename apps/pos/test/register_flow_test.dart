@@ -54,6 +54,25 @@ Future<void> _ringUpP2Order(
   }
 }
 
+// Reveal the last chip horizontally without scrolling the catalog back up.
+Future<void> _selectFood(WidgetTester tester) async {
+  final strip = find.byKey(const Key('categories'));
+  final food = find.byKey(const Key('category-food'));
+  expect(strip.hitTestable(at: Alignment.centerLeft), findsOneWidget);
+  final swipeStart = tester.getTopLeft(strip) + const Offset(280, 24);
+  for (var i = 0; i < 4 && food.hitTestable().evaluate().isEmpty; i++) {
+    await tester.dragFrom(swipeStart, const Offset(-240, 0));
+    await tester.pumpAndSettle();
+  }
+  expect(food.hitTestable(), findsOneWidget);
+  await tester.tap(food);
+  await tester.pumpAndSettle();
+  expect(
+    tester.getSemantics(food),
+    isSemantics(isChecked: true, label: 'Makanan'),
+  );
+}
+
 void main() {
   testWidgets(
     'QR requires a fresh manual check; back and failed saves commit nothing',
@@ -63,6 +82,7 @@ void main() {
       addTearDown(store.db.close);
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
       Future<void> tap(Finder target) async {
         await tester.ensureVisible(target);
         await tester.pumpAndSettle();
@@ -140,7 +160,7 @@ void main() {
       await _ringUpP2Order(tester);
       if (phone) await tap(find.byKey(const Key('open-cart')));
 
-      final clear = find.text('Kosongkan');
+      final clear = find.byKey(const Key('clear-cart'));
       for (final dismiss in ['back', 'cancel', 'enter']) {
         expect(clear, findsOneWidget);
         await tap(clear);
@@ -156,13 +176,28 @@ void main() {
           await tap(find.text('Batal'));
         }
         expect(find.text('Kosongkan pesanan?'), findsNothing);
-        expect(find.text('2 × Rp18.000'), findsOneWidget);
-        expect(find.text('1 × Rp12.000'), findsOneWidget);
+        expect(find.text('Rp18.000 / gelas'), findsOneWidget);
+        expect(find.text('Rp12.000 / porsi'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('es-kopi-susu')),
+            matching: find.text('2'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('roti-bakar-cokelat')),
+            matching: find.text('1'),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('Rp48.000'), findsWidgets);
       }
 
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
       await tap(clear);
       await tap(find.text('Hapus'));
@@ -470,33 +505,35 @@ void main() {
     tester,
   ) async {
     await _launch(tester, const Size(1280, 800));
-    final tile = find.byKey(const Key('add-es-kopi-susu'));
-    final register = RegisterScope.of(tester.element(tile));
+    final add = find.byKey(const Key('add-es-kopi-susu'));
+    final register = RegisterScope.of(tester.element(add));
     for (var i = 0; i < 98; i++) {
       register.add('es-kopi-susu');
     }
     await tester.pumpAndSettle();
-    final plus = find.descendant(of: tile, matching: find.byIcon(Icons.add));
-    final stepper = find.descendant(
-      of: find.byType(PaymentQuantityStepper),
-      matching: find.byIcon(Icons.add),
-    );
-    await tester.tap(plus);
+    final ticketPlus = find.byKey(const Key('ticket-inc-es-kopi-susu'));
+    await tester.tap(add);
     await tester.pumpAndSettle();
-    expect(find.text('99 item'), findsOneWidget);
-    for (final target in [tile, plus, stepper]) {
+    expect(tester.widget<Text>(find.byKey(const Key('cart-count'))).data, '99');
+    for (final target in [add, ticketPlus]) {
       await tester.tap(target, warnIfMissed: false);
       await tester.pumpAndSettle();
-      expect(find.text('99 item'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('cart-count'))).data,
+        '99',
+      );
     }
-    await tester.tap(find.byTooltip('Kurangi Es Kopi Susu'));
+    await tester.tap(find.byKey(const Key('ticket-dec-es-kopi-susu')));
     await tester.pumpAndSettle();
-    expect(find.text('98 item'), findsOneWidget);
-    await tester.tap(stepper);
+    expect(tester.widget<Text>(find.byKey(const Key('cart-count'))).data, '98');
+    await tester.tap(ticketPlus);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('add-kopi-tubruk')));
     await tester.pumpAndSettle();
-    expect(find.text('100 item'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('cart-count'))).data,
+      '100',
+    );
     expect(find.text('Rp1.792.000'), findsWidgets);
   });
 
@@ -619,38 +656,88 @@ void main() {
     expect(find.textContaining('Struk CS-'), findsOneWidget);
   });
 
+  testWidgets(
+    'phone filters a scrolled menu at 200% text and keeps the order',
+    (tester) async {
+      final services = await _launch(tester, const Size(360, 800));
+      addTearDown((services.store as DriftSaleStore).db.close);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      await tester.pumpAndSettle();
+      final coffee = find.byKey(const Key('add-es-kopi-susu'));
+      await tester.tap(coffee);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -420));
+      await tester.pumpAndSettle();
+      expect(coffee.hitTestable(), findsNothing);
+      final catalog = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(CustomScrollView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      final offset = catalog.pixels;
+      await tester.tap(find.byKey(const Key('category-all')));
+      await tester.pumpAndSettle();
+      expect(catalog.pixels, offset);
+      await _selectFood(tester);
+      expect(catalog.pixels, 0);
+      expect(coffee, findsNothing);
+      final toast = find.byKey(const Key('add-roti-bakar-cokelat'));
+      expect(toast.hitTestable(), findsOneWidget);
+      await tester.tap(toast);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('open-cart')));
+      await tester.pumpAndSettle();
+      expect(find.text('Es Kopi Susu'), findsOneWidget);
+      expect(find.text('Roti Bakar Cokelat'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('tablet shows the menu and the cart together', (tester) async {
     await _launch(tester, const Size(1280, 800));
     await _ringUpP2Order(tester);
     expect(find.byKey(const Key('open-cart')), findsNothing);
     expect(find.byKey(const Key('pay-cash')), findsOneWidget);
-    expect(find.text('Pesanan'), findsOneWidget);
+    expect(find.text('Detail pesanan'), findsOneWidget);
 
-    // A category chip filters the grid.
-    // The taller tiles scrolled the chips away while ringing up.
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('categories')),
-      -100,
-      scrollable: find
-          .descendant(
-            of: find.byType(CustomScrollView),
-            matching: find.byType(Scrollable),
-          )
-          .first,
+    expect(find.text('Subtotal'), findsNothing);
+    for (final id in ['es-kopi-susu', 'roti-bakar-cokelat']) {
+      final photo = AssetImage('assets/menu/$id.webp');
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey(id)),
+          matching: find.image(photo),
+        ),
+        findsOneWidget,
+      );
+    }
+    final toast = find.byKey(const Key('card-roti-bakar-cokelat'));
+    final image = find.descendant(
+      of: toast,
+      matching: find.image(
+        const AssetImage('assets/menu/roti-bakar-cokelat.webp'),
+      ),
     );
-    await tester.pumpAndSettle();
-    final food = find.byKey(const Key('category-food'));
-    await tester.ensureVisible(food);
-    await tester.pumpAndSettle();
-    await tester.tap(food);
-    await tester.pumpAndSettle();
+    expect(tester.widget<Image>(image).fit, BoxFit.contain);
+    await _selectFood(tester);
     expect(find.byKey(const Key('add-es-kopi-susu')), findsNothing);
-    expect(find.byKey(const Key('add-roti-bakar-keju')), findsOneWidget);
+    expect(
+      find.byKey(const Key('add-roti-bakar-cokelat')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.widget<Text>(find.byKey(const Key('cart-count'))).data, '3');
 
-    // At one, the stepper's minus is a delete that drops the line.
-    await tester.tap(find.byTooltip('Hapus Roti Bakar Cokelat'));
+    // Per-line trash removes the line from the ticket.
+    await tester.tap(find.byKey(const Key('remove-roti-bakar-cokelat')));
     await tester.pumpAndSettle();
-    expect(find.text('2 item'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('cart-count'))).data, '2');
     expect(find.text('Roti Bakar Cokelat'), findsOneWidget);
   });
 }
