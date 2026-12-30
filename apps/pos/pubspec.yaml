@@ -36,6 +36,7 @@ flutter:
   # A byte-identical copy of fixtures/catalog.v1.json (parity test).
   assets:
     - assets/catalog.v1.json
+    - assets/menu/
     - assets/qr/
   # Plus Jakarta Sans (OFL, assets/fonts/OFL.txt). Static weights, because
   # Flutter does not map FontWeight onto a variable font's wght axis.

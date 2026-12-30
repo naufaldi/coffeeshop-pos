@@ -29,6 +29,7 @@ void main() {
     await tester.tap(find.byKey(const Key('start-guest')));
     await tester.pumpAndSettle();
 
+    final card = find.byKey(const Key('card-roti-bakar-cokelat'));
     final toast = find.byKey(const Key('add-roti-bakar-cokelat'));
     await tester.scrollUntilVisible(
       toast,
@@ -47,11 +48,11 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(
-      find.descendant(of: toast, matching: find.text('10')),
+      find.descendant(of: card, matching: find.text('10')),
       findsOneWidget,
     );
     final name = find.descendant(
-      of: toast,
+      of: card,
       matching: find.text('Roti Bakar Cokelat'),
     );
     expect(
@@ -81,16 +82,13 @@ void main() {
       await tester.tap(find.byKey(const Key('start-guest')));
       await tester.pumpAndSettle();
 
-      final coffee = find.byKey(const Key('add-es-kopi-susu'));
-      final add = find.descendant(
-        of: coffee,
-        matching: find.byType(IconButton),
-      );
+      final coffeeCard = find.byKey(const Key('card-es-kopi-susu'));
+      final add = find.byKey(const Key('add-es-kopi-susu'));
       expect(tester.getSize(add).shortestSide, greaterThanOrEqualTo(48));
       await tester.tap(add);
       await tester.pumpAndSettle();
       expect(
-        find.descendant(of: coffee, matching: find.text('1')),
+        find.descendant(of: coffeeCard, matching: find.text('1')),
         findsOneWidget,
       );
 
@@ -98,8 +96,19 @@ void main() {
         ('es-kopi-susu', 'Rp18.000'),
         ('cappuccino', 'Rp25.000'),
       ]) {
+        final card = find.byKey(Key('card-$id'));
+        await tester.scrollUntilVisible(
+          card,
+          120,
+          scrollable: find
+              .descendant(
+                of: find.byType(CustomScrollView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
         final amount = find.descendant(
-          of: find.byKey(Key('add-$id')),
+          of: card,
           matching: find.text(price, findRichText: true),
         );
         await tester.ensureVisible(amount);

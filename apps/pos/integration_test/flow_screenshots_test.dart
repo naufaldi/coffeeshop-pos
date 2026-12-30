@@ -117,9 +117,11 @@ void main() {
       await shot(tester, '03b_rotated_cart_kept');
       // The cart survives the rotation: same three items, same total.
       expect(find.text('Rp48.000'), findsWidgets);
+      final cartCount = find.byKey(const Key('cart-count'));
       expect(
         find.textContaining('(3)').evaluate().isNotEmpty ||
-            find.text('Pesanan').evaluate().isNotEmpty,
+            (cartCount.evaluate().isNotEmpty &&
+                tester.widget<Text>(cartCount).data == '3'),
         isTrue,
       );
       debugPrint('ROTATE_BACK');
@@ -144,7 +146,7 @@ void main() {
     await shot(tester, '07_receipt_saved_on_device');
 
     await tap(tester, find.byKey(const Key('new-sale')));
-    await tap(tester, find.text('Riwayat').last);
+    await tap(tester, find.byKey(const Key('nav-history')));
     await shot(tester, '08_history_offline');
 
     await tap(tester, find.byKey(const Key('sync-status')));
@@ -169,7 +171,7 @@ void main() {
     await shot(tester, '12_receipt_synced');
     await tap(tester, find.byType(BackButton));
 
-    await tap(tester, find.text('Demo').last);
+    await tap(tester, find.byKey(const Key('nav-demo')));
     await shot(tester, '13_demo_controls');
     debugPrint('FLOW_END');
   });

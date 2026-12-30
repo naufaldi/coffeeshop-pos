@@ -43,7 +43,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(start);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Riwayat'));
+      await tester.tap(find.byKey(const Key('nav-history')));
       await tester.pumpAndSettle();
 
       final cards = find.byType(PaymentRecordCard, skipOffstage: false);

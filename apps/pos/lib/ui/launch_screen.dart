@@ -53,12 +53,12 @@ class LaunchScreen extends StatelessWidget {
                         width: 64,
                         height: 64,
                         decoration: BoxDecoration(
-                          color: Palette.action,
+                          color: Palette.rail,
                           borderRadius: BorderRadius.circular(theme.radius),
                         ),
-                        child: Icon(
-                          Icons.coffee,
-                          color: Palette.onAction,
+                        child: const Icon(
+                          Icons.coffee_outlined,
+                          color: Palette.railLogo,
                           size: 32,
                         ),
                       ),
@@ -121,8 +121,8 @@ class LaunchScreen extends StatelessWidget {
   }
 }
 
-/// The tablet's left half: the shop's name large on espresso, so the first
-/// screen reads as a register, not a form.
+/// The tablet's left half: the shop's name large on the dark rail surface
+/// with the indigo coffee mark, so the first screen reads as a register.
 class _BrandPanel extends StatelessWidget {
   const _BrandPanel();
 
@@ -131,65 +131,93 @@ class _BrandPanel extends StatelessWidget {
     final theme = PaymentTheme.of(context);
     final type = PaymentType.of(context);
     final pad = theme.space(PaymentSpace.major) * 1.5;
-    return Material(
-      color: Palette.action,
-      child: SafeArea(
-        right: false,
-        child: Padding(
-          padding: EdgeInsets.all(pad),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: Palette.actionRaised,
-                  borderRadius: theme.borderRadius,
-                ),
-                child: const Icon(
-                  Icons.coffee,
-                  color: Palette.onAction,
-                  size: 32,
-                ),
-              ),
-              const Spacer(),
-              // The brand never breaks mid-word; at large text it shrinks to
-              // the panel instead.
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  'Coffeeshop',
-                  style: type.display.copyWith(
-                    color: Palette.onAction,
-                    fontSize: 56,
-                    height: 1.05,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -1.7,
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (topInset > 0)
+          ColoredBox(
+            color: theme.canvas,
+            child: SizedBox(height: topInset),
+          ),
+        Expanded(
+          child: Material(
+            color: Palette.rail,
+            child: SafeArea(
+              top: false,
+              right: false,
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: IntrinsicHeight(
+                      child: Padding(
+                        padding: EdgeInsets.all(pad),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 64,
+                              height: 64,
+                              decoration: BoxDecoration(
+                                color: Palette.railRaised,
+                                borderRadius: theme.borderRadius,
+                              ),
+                              child: const Icon(
+                                Icons.coffee_outlined,
+                                color: Palette.railLogo,
+                                size: 32,
+                              ),
+                            ),
+                            const Spacer(),
+                            // The brand never breaks mid-word; at large text it
+                            // shrinks to the panel instead.
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                'Coffeeshop',
+                                style: type.display.copyWith(
+                                  color: Palette.railIconActive,
+                                  fontSize: 56,
+                                  height: 1.05,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -1.7,
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: theme.space(PaymentSpace.group)),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 420),
+                              child: Text(
+                                RegisterScope.of(context).syncIssue != null
+                                    ? 'Kasir tetap bisa dipakai. Buka Riwayat untuk melihat struk.'
+                                    : RegisterScope.of(context).syncEnabled
+                                    ? 'Catat penjualan tunai tanpa internet. Cek antrean '
+                                          'sinkronisasi lewat lencana di layar kasir.'
+                                    : 'Catat penjualan tunai tanpa internet. Struk tersedia '
+                                          'hanya di perangkat ini.',
+                                style: type
+                                    .bodyFor(context)
+                                    .copyWith(
+                                      color: Palette.railIcon,
+                                      fontSize: 17,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
-              SizedBox(height: theme.space(PaymentSpace.group)),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Text(
-                  RegisterScope.of(context).syncIssue != null
-                      ? 'Kasir tetap bisa dipakai. Buka Riwayat untuk melihat struk.'
-                      : RegisterScope.of(context).syncEnabled
-                      ? 'Catat penjualan tunai tanpa internet. Cek antrean '
-                            'sinkronisasi lewat lencana di layar kasir.'
-                      : 'Catat penjualan tunai tanpa internet. Struk tersedia '
-                            'hanya di perangkat ini.',
-                  style: type
-                      .bodyFor(context)
-                      .copyWith(color: Palette.onActionMuted, fontSize: 17),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 }
