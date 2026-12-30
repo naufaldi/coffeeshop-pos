@@ -159,12 +159,16 @@ Evidence when this is done: the signing configuration wired in
 certificate digest recorded from the built APK — never the keystore or its
 passwords.
 
-## 4. On-device runs (manual, still owed)
+## 4. On-device runs
 
-These steps have not been run on a device yet; the widget layout tests in
-section 2 are not a substitute. Run them on the release APK from section 3
-(built with `SYNC_API_URL=http://10.0.2.2:8787/v1` for the emulator's local
-Worker), following [fault scenarios](fault-scenarios.md):
+The widget layout tests in section 2 are not a substitute for these runs.
+[`.github/workflows/android-emulator.yml`](../.github/workflows/android-emulator.yml)
+executes them on GitHub-hosted tablet and phone emulators against the
+release APK from section 3 (built with the proxy URL
+`SYNC_API_URL=http://10.0.2.2:8788/v1`, the proxy forwarding to the local
+Worker on loopback); per-criterion verdicts and evidence are recorded in
+[device evidence](device-evidence.md). The same steps remain the manual
+script for a local emulator, following [fault scenarios](fault-scenarios.md):
 
 - **Airplane mode, then reconnect** — phone and landscape tablet. Offline:
   ring up a cash sale (2× Es Kopi Susu + 1× Roti Bakar Cokelat, Rp50.000
@@ -206,7 +210,7 @@ of #14, and #13–#16, stay open and are not consequences of this document:
 | Issue | Criterion / work | Blocked on |
 | --- | --- | --- |
 | #14 | Release signing set up, keystore out of git | Owner decision on secret storage in a public repository, then wiring `build.gradle.kts` |
-| #14 | Airplane/reconnect runs on phone and landscape tablet; 200% text, keyboard and rotation inspected | A device session (#9); the rotation item requires a candidate containing the #10 fix |
+| #14 | Airplane/reconnect runs on phone and landscape tablet; 200% text, keyboard and rotation inspected | The emulator session in [device evidence](device-evidence.md) supplies the runs; the rotation item requires a candidate containing the #10 fix |
 | #14 | Logs and a walkthrough clip kept as release evidence | The device runs above; publication itself is #15 |
 | #13 | TalkBack walkthrough on a real phone; profile baseline on a named budget phone | A physical Android phone; #14 listing it as a dependency does not make this document that proof |
 | #15 | Deploy Worker and D1, publish signed APK and walkthrough | Owner approval, after #14 passes; depends on #14 |

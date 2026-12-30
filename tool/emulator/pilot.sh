@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Pilot: tablet emulator boot verdict + install + launch + force-stop.
+#
+#   tool/emulator/pilot.sh <apk-path>
+#
+# Assumes boot.sh already booted the tablet AVD (EMULATOR_SERIAL set or the
+# single attached device). Proves only the mechanics the full session
+# builds on: the APK installs and launches, a process restart via
+# `am force-stop` really kills and relaunches it, screenshots and UI dumps
+# are captured, and adb root can read the app's data dir on this image.
+# A pilot PASS is not product evidence for #3/#9/#23/#25.
+
+set -uo pipefail
+
+APK="${1:?usage: pilot.sh <apk-path>}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$SCRIPT_DIR/lib.sh"
+
+DEVICE_LABEL="${DEVICE_LABEL:-tablet}"
+export DEVICE_LABEL
+init_artifacts
+
+echo "== pilot: $DEVICE_LABEL serial=${EMULATOR_SERIAL:-default} apk=$APK =="
+sha256sum "$APK" 2>/dev/null | tee "$ARTIFACTS/${DEVICE_LABEL}-apk-sha256.txt"
+
+if adb_cmd root >/dev/null 2>&1; then
+  check "adb-root" PASS "adb root accepted on this emulator image"
+else
+  check "adb-root" FAIL "adb root refused; full session DB pulls need another route"
+fi
+if adb_cmd install -r "$APK" > "$ARTIFACTS/${DEVICE_LABEL}-install.log" 2>&1; then
+  check "apk-install" PASS "adb install -r succeeded"
+else
+  check "apk-install" FAIL "see ${DEVICE_LABEL}-install.log"
+  tail -n 20 "$ARTIFACTS/${DEVICE_LABEL}-install.log" || true
+  finish; exit $?
+fi
+
+if launch_app; then
+  check "app-launch" PASS "pid $(app_pid)"
+else
+  check "app-launch" FAIL "no process after am start"
+fi
+settle 3
+shot "pilot_launch"
+dump_ui "pilot_launch"
+if wait_text "Coba Coffeeshop" 30; then
+  check "launch-screen" PASS "guest entry visible in uiautomator dump"
+else
+  check "launch-screen" FAIL "guest entry not found; inspect hierarchy dump"
+fi
+
+if tap_text "Coba Coffeeshop"; then
+  settle 2
+  shot "pilot_menu"
+  # Register-only signal: Riwayat nav button (same convention as
+  # session.sh enter_guest); the redesign dropped the standalone
+  # "Pesanan" text node, so waiting for it flakes.
+  if wait_text "Riwayat" 45; then
+    check "tap-guest-entry" PASS "uiautomator tap reached the register"
+  else
+    check "tap-guest-entry" FAIL "register not reached after tapping guest entry"
+  fi
+else
+  check "tap-guest-entry" FAIL "guest entry node never appeared for tapping"
+fi
+
+if force_stop; then
+  check "force-stop" PASS "process gone after am force-stop"
+else
+  check "force-stop" FAIL "process still alive after am force-stop"
+fi
+
+if launch_app; then
+  check "app-relaunch" PASS "pid $(app_pid) after force-stop"
+else
+  check "app-relaunch" FAIL "no process after relaunch"
+fi
+settle 3
+shot "pilot_relaunch"
+if wait_text "Coba Coffeeshop" 30; then
+  check "relaunch-screen" PASS "launch screen again after restart"
+else
+  check "relaunch-screen" FAIL "launch screen not found after relaunch"
+fi
+
+dbfound="$(db_file)"
+if [[ -n "$dbfound" ]]; then
+  check "db-locatable" PASS "$dbfound"
+else
+  check "db-locatable" FAIL "no .sqlite under /data/data/$PKG"
+fi
+
+finish
