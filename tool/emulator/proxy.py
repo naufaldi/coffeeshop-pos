@@ -21,6 +21,7 @@ to bind a non-loopback address.
 """
 
 import argparse
+import gzip
 import hashlib
 import http.client
 import ipaddress
@@ -138,7 +139,14 @@ def sale_info(body: bytes):
     return ids, hashes
 
 
-def replay_flags(body: bytes):
+def replay_flags(body: bytes, headers=()):
+    # The app's HTTP client advertises gzip and the Worker gzips replies;
+    # decompress a copy for parsing (the bytes forwarded stay untouched).
+    if any("gzip" in v.lower() for k, v in headers if k.lower() == "content-encoding"):
+        try:
+            body = gzip.decompress(body)
+        except OSError:
+            return []
     try:
         decoded = json.loads(body)
     except (ValueError, UnicodeDecodeError):
@@ -252,7 +260,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
 
         if is_sync:
             ids, hashes = sale_info(body)
-            flags = replay_flags(reply_body)
+            flags = replay_flags(reply_body, reply_headers)
             with STATE.lock:
                 STATE.sync_requests += 1
                 drop = STATE.drop_all or STATE.drop_next

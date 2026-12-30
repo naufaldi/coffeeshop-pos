@@ -516,13 +516,14 @@ phase_reset_during_upload() {
   local snap_base="$ARTIFACTS/${DEVICE_LABEL}_lostreply_after.json"
   old_generation="$(json_get "$snap_base" "data['visits'][0]['generation']" 2>/dev/null || true)"
 
+  launch_app && enter_guest || { check "reset-launch" FAIL "launch/guest failed"; return; }
   set_proxy_mode forward
-  proxy_post /hold-all '{"on": true}' 
+  proxy_post /hold-all '{"on": true}'
   goto_section "Kasir" || true
   add_item "Americano" "" 1 || check "reset-ring-up" FAIL "ring-up failed"
-  goto_checkout || { check "reset-checkout" FAIL "checkout unreachable"; return; }
+  goto_checkout || { check "reset-checkout" FAIL "checkout unreachable"; proxy_post /hold-all '{"on": false}'; proxy_post /release; return; }
   tap_label "50000 IDR" || check "reset-chip" FAIL "chip missing"
-  save_sale "CS-0003" || { check "reset-save" FAIL "save failed"; return; }
+  save_sale "CS-0003" || { check "reset-save" FAIL "save failed"; proxy_post /hold-all '{"on": false}'; proxy_post /release; return; }
   # The sync reply is now held by the proxy (Worker already committed).
   proxy_wait "st['held'] >= 1" 30 && check "reset-reply-held" PASS "proxy is holding the sync reply" \
     || check "reset-reply-held" FAIL "reply was not held (may have beaten the hold)"
@@ -530,7 +531,7 @@ phase_reset_during_upload() {
 
   press_back
   goto_section "Demo" || check "reset-open-demo" FAIL "Demo section unreachable"
-  tap_label "Reset demo" || { check "reset-open-dialog" FAIL "reset button unreachable"; return; }
+  tap_label "Reset demo" || { check "reset-open-dialog" FAIL "reset button unreachable"; proxy_post /hold-all '{"on": false}'; proxy_post /release; return; }
   wait_label "Reset demo?" 30 && check "reset-dialog-opened" PASS "confirm dialog shown" \
     || check "reset-dialog-opened" FAIL "confirm dialog not shown"
   wait_label "belum tersinkron" --contains 20 && check "reset-dialog-names-queued" PASS "dialog names the unsynced loss" \
@@ -548,7 +549,7 @@ phase_reset_during_upload() {
     || check "reset-cancel-preserves" FAIL "CS-0003 missing after cancel"
 
   goto_section "Demo" || true
-  tap_label "Reset demo" || { check "reset-reopen" FAIL "reset button unreachable second time"; return; }
+  tap_label "Reset demo" || { check "reset-reopen" FAIL "reset button unreachable second time"; proxy_post /hold-all '{"on": false}'; proxy_post /release; return; }
   wait_label "Reset demo?" 30 || true
   tap_label "Hapus dan reset" || { check "reset-confirm" FAIL "confirm button unreachable"; proxy_post /hold-all '{"on": false}'; proxy_post /release; return; }
   proxy_post /hold-all '{"on": false}'
