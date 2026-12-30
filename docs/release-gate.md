@@ -177,12 +177,13 @@ with sync pointed at the local Worker (emulator:
   in both directions, on phone and tablet. Checkout and Save must stay
   reachable with targets of at least 48 dp.
 
-Two open items bound this section: the device fault scripts belong to #9
-(the planned single Android session), and rotation currently resets catalog
-and history scroll position — the defect in
-[#10](https://github.com/naufaldi/coffeeshop-pos/issues/10). Until #10 lands,
-the rotation inspection is expected to fail on scroll position (the cart
-survives); do not sign the gate off on that item.
+The device fault scripts belong to #9 (the planned single Android session).
+Rotation must preserve the cart **and** the catalog and history scroll
+position — the behavior fixed for
+[#10](https://github.com/naufaldi/coffeeshop-pos/issues/10) and merged to
+`main`. A candidate built before that fix fails this item on scroll position
+(the cart survives); rerun the gate on a commit containing the fix instead
+of waiving the step.
 
 Expected evidence: for each device, the build (commit and APK SHA-256),
 captures or a walkthrough clip covering the steps above, and the local
@@ -198,7 +199,7 @@ of #14, and #13–#16, stay open and are not consequences of this document:
 | Issue | Criterion / work | Blocked on |
 | --- | --- | --- |
 | #14 | Release signing set up, keystore out of git | Owner decision on secret storage in a public repository, then wiring `build.gradle.kts` |
-| #14 | Airplane/reconnect runs on phone and landscape tablet; 200% text, keyboard and rotation inspected | A device session (#9) and #10 for the rotation item |
+| #14 | Airplane/reconnect runs on phone and landscape tablet; 200% text, keyboard and rotation inspected | A device session (#9); the rotation item requires a candidate containing the #10 fix |
 | #14 | Logs and a walkthrough clip kept as release evidence | The device runs above; publication itself is #15 |
 | #13 | TalkBack walkthrough on a real phone; profile baseline on a named budget phone | A physical Android phone; #14 listing it as a dependency does not make this document that proof |
 | #15 | Deploy Worker and D1, publish signed APK and walkthrough | Owner approval, after #14 passes; depends on #14 |
