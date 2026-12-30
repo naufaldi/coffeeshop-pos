@@ -316,7 +316,11 @@ tap_text_scrolled() {
 # waits miss text that is visibly on screen.
 wait_label() {
   local query="$1"
-  local timeout="${2:-45}"
+  shift
+  local timeout=45 arg
+  for arg in "$@"; do
+    if [[ "$arg" =~ ^[0-9]+$ ]]; then timeout="$arg"; fi
+  done
   local exact=12
   [[ "$timeout" -lt "$exact" ]] && exact="$timeout"
   if wait_text "$query" "$exact"; then
