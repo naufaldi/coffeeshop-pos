@@ -61,8 +61,22 @@ verdicts and evidence links live in [device evidence](device-evidence.md);
 a failed boot is an infrastructure failure, never a product result.
 
 Beyond the manual steps below, the session scripts these fault cases on
-device, comparing local history with D1 after each:
+device, comparing local history with D1 after each. The tablet runs the
+full session; the phone runs its core checkout/restart/reconnect phase
+and then the same fault chain (restart, lost reply, foreign credential,
+reset, quota, expiry, delayed attach):
 
+- **Restart while still offline** — after an offline save, the sanitized
+  DB snapshot is compared across a force-stop relaunch (same receipt,
+  lines, totals, sale IDs and queued payload hashes), and D1 is queried
+  for that sale ID: zero rows is the *expected local-only* state while
+  the sale sits in the queue (saved under airplane + proxy block, so
+  never forwarded), not a loss. The same sale is then proven to reach
+  D1 exactly once after reconnect in the lost-reply leg. This local
+  snapshot + D1 pair is how every leg below distinguishes an expected
+  local-only receipt (local rows present, D1 count legitimately lower)
+  from a missing one (local rows absent) or a duplicate (D1 count above
+  the leg's explicit expectation, or the duplicate query non-empty).
 - **Lost reply, then restart** — the proxy drops every `sales:sync` reply
   (auto-retry attempts included) while the app is online, the sale stays
   **Tersimpan di perangkat**, a second sale is taken offline, and after a
@@ -86,9 +100,26 @@ device, comparing local history with D1 after each:
   `bootstrap_expired`; the cashier taps **Sinkronkan sekarang**, the same
   visit renews its bootstrap ID and the queued sales sync once, payloads
   unchanged.
-- **Foreign credential** — a random capability (never printed) uploading
-  to the device's sandbox gets `401 unauthorized` from the loopback
-  Worker, matching the app-level proof in the live sync tests above.
+- **Foreign credential (issued second visit, presented from the
+  emulator)** — the harness genuinely issues a second visit B through
+  `POST /v1/sandboxes` (`tool/emulator/issued_visit.py bootstrap`
+  against the loopback Worker). B's capability lives only in a
+  `mktemp` scratch directory outside the artifact upload root and is
+  deleted with it; evidence records B's sandbox/visit IDs and a
+  capability SHA-256 prefix, never the value. From inside the emulator
+  (`tool/emulator/device_http.sh` via `adb shell`, curl preferred with
+  a toybox `nc` fallback, through the loopback proxy at
+  `10.0.2.2:8788`) B's credential first syncs its own synthetic sale to
+  B's own sandbox — the positive control proving the credential is
+  live (`200 accepted`). The same issued credential is then presented
+  from the emulator against visit A's sandbox route with A's visit ID,
+  and the Worker answers `401 unauthorized`. D1 is counted before and
+  after: A stays at its 2 rows, B stays at its 1 positive-control row,
+  the denied sale is absent from both sandboxes, neither sandbox row
+  is revoked, and the device's local snapshot (sales, queue, visit
+  identity) is unchanged. The proxy log records both attempts by sale
+  ID, status and client kind. The pilot job checks the emulator image
+  has an HTTP client before the full session relies on this.
 
 ## On the tablet emulator by hand
 

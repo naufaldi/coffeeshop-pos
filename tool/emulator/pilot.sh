@@ -92,4 +92,21 @@ else
   check "db-locatable" FAIL "no .sqlite under /data/data/$PKG"
 fi
 
+# The full session presents visit B's issued credential from inside the
+# emulator (device_http.sh). Prove an HTTP client exists on this image
+# here, so a missing tool fails the pilot instead of the full run.
+http_tools=""
+for tool in curl wget nc; do
+  if [[ -n "$(adb_cmd shell "command -v $tool" 2>/dev/null | tr -d '\r ')" ]]; then
+    http_tools="$http_tools $tool"
+  fi
+done
+if [[ "$http_tools" == *" curl"* ]]; then
+  check "device-http-tool" PASS "curl present on device (device_http.sh primary path):$http_tools"
+elif [[ "$http_tools" == *" nc"* ]]; then
+  check "device-http-tool" PASS "no curl; nc present for device_http.sh fallback:$http_tools"
+else
+  check "device-http-tool" FAIL "no curl/wget/nc on device; device-side credential presentation unavailable"
+fi
+
 finish

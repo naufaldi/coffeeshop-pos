@@ -147,7 +147,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' && inputs.mode == 'full') ||
       (github.event_name == 'pull_request' && github.event.label.name == 'emulator-full')
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 330
     env:
       EMULATOR_ARTIFACTS: ${{ github.workspace }}/emulator-artifacts
     steps:
@@ -249,7 +249,7 @@ jobs:
 
       - name: Phone session
         if: always() && steps.boot-phone.outcome == 'success'
-        timeout-minutes: 75
+        timeout-minutes: 150
         env:
           DEVICE_LABEL: phone
         run: tool/emulator/session.sh phone
