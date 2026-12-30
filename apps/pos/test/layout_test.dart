@@ -1,7 +1,9 @@
 import 'package:coffeeshop_pos/app.dart';
+import 'package:coffeeshop_pos/domain/models.dart';
 import 'package:coffeeshop_pos/services/fake_services.dart';
 import 'package:coffeeshop_pos/services/local_store.dart';
 import 'package:drift/native.dart';
+import 'package:coffeeshop_pos/ui/history_screen.dart';
 import 'package:coffeeshop_pos/ui/sync_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -118,4 +120,101 @@ void main() {
       await tester.pumpAndSettle();
     });
   }
+
+  // Issue 10: rotation swaps the shell layout (bottom bar, rail, sidebar).
+  // The menu position and the unpaid cart survive the round trip.
+  testWidgets('rotation keeps cart and menu scroll, 200% text', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final services = localServices(LocalDatabase(NativeDatabase.memory()));
+    final catalog = find
+        .descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    double offset() => tester.state<ScrollableState>(catalog).position.pixels;
+
+    await tester.pumpWidget(CoffeeshopApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('start-guest')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('add-es-kopi-susu')),
+      100,
+      scrollable: catalog,
+    );
+    await tester.ensureVisible(find.byKey(const Key('add-es-kopi-susu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-es-kopi-susu')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('open-cart')), findsOneWidget);
+
+    tester.state<ScrollableState>(catalog).position.jumpTo(200);
+    await tester.pump();
+    expect(offset(), closeTo(200, 0.5));
+
+    // Phone on its side: the bottom bar becomes a rail.
+    tester.view.physicalSize = const Size(640, 360);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('open-cart')), findsOneWidget);
+    expect(offset(), greaterThan(0));
+
+    tester.view.physicalSize = const Size(360, 640);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('open-cart')), findsOneWidget);
+    expect(offset(), closeTo(200, 0.5));
+  });
+
+  testWidgets('rotation keeps history scroll (tablet)', (tester) async {
+    tester.view.physicalSize = const Size(800, 1280);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final services = fakeServices(syncLatency: Duration.zero);
+    addTearDown((services.store as DriftSaleStore).db.close);
+    for (var i = 1; i <= 40; i++) {
+      await services.store.save(
+        id: 'sale-$i',
+        createdAt: DateTime(2026, 12, 4, 9, i),
+        lines: const [
+          SaleLine(
+            itemId: 'espresso',
+            name: 'Espresso',
+            unitPriceIdr: 18000,
+            quantity: 1,
+          ),
+        ],
+        cashTenderedIdr: 20000,
+      );
+    }
+    await tester.pumpWidget(CoffeeshopApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('start-guest')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Riwayat'));
+    await tester.pumpAndSettle();
+
+    final history = find
+        .descendant(
+          of: find.byType(HistoryScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    double offset() => tester.state<ScrollableState>(history).position.pixels;
+    tester.state<ScrollableState>(history).position.jumpTo(200);
+    await tester.pump();
+    expect(offset(), closeTo(200, 0.5));
+
+    // Tablet on its side: the bottom bar becomes the sidebar.
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
+    expect(offset(), greaterThan(0));
+
+    tester.view.physicalSize = const Size(800, 1280);
+    await tester.pumpAndSettle();
+    expect(offset(), closeTo(200, 0.5));
+  });
 }
