@@ -121,17 +121,25 @@ what the cache key covers.
 
 ```sh
 cd apps/pos
-tool/release_apk.sh                 # or: flutter build apk --release
+tool/release_apk.sh --no-cache -- --dart-define=SYNC_API_URL=http://10.0.2.2:8787/v1
 sha256sum build/release-apk/app-release.apk
 ```
 
 Expected: `build/release-apk/app-release.apk` plus its SHA-256, recorded
-with the build command. `release_apk.sh` may reuse an APK this machine built
-from identical inputs (source, lockfile, toolchain and debug keystore are in
-the cache key); record hit or miss, and use `--no-cache` for the first gate
-build on a machine. A reused APK is byte-identical to a rebuild on that
-machine, per the measurements in
-[release_apk.md](../apps/pos/tool/release_apk.md).
+with the build command. The sync URL is compile-time
+(`String.fromEnvironment('SYNC_API_URL')` in
+[main.dart](../apps/pos/lib/main.dart); empty means local-only), so the gate
+APK is built with the define above — without it the APK cannot run section
+4's reconnect and D1-comparison steps. `--no-cache` forces a fresh build for
+gate evidence; later builds may reuse an APK this machine built from
+identical inputs (source, lockfile, toolchain and debug keystore are in the
+cache key) — record hit or miss. A reused APK is byte-identical to a rebuild
+on that machine, per the measurements in
+[release_apk.md](../apps/pos/tool/release_apk.md). `release_apk.sh` copies
+its result to `build/release-apk/app-release.apk`; a plain
+`flutter build apk --release` instead leaves
+`build/app/outputs/flutter-apk/app-release.apk`, so checksum the path your
+build produced.
 
 **Signing is not set up.** The `release` build type in
 [`android/app/build.gradle.kts`](../apps/pos/android/app/build.gradle.kts)
@@ -155,9 +163,8 @@ passwords.
 
 These steps have not been run on a device yet; the widget layout tests in
 section 2 are not a substitute. Run them on the release APK from section 3
-with sync pointed at the local Worker (emulator:
-`SYNC_API_URL=http://10.0.2.2:8787/v1`), following
-[fault scenarios](fault-scenarios.md):
+(built with `SYNC_API_URL=http://10.0.2.2:8787/v1` for the emulator's local
+Worker), following [fault scenarios](fault-scenarios.md):
 
 - **Airplane mode, then reconnect** — phone and landscape tablet. Offline:
   ring up a cash sale (2× Es Kopi Susu + 1× Roti Bakar Cokelat, Rp50.000
