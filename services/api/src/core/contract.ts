@@ -5,12 +5,26 @@ export const limits = {
   bootstrapBodyBytes: 1024,
   syncBodyBytes: 32 * 1024,
   salesPerBatch: 10,
-  linesPerSale: 20
+  linesPerSale: 20,
+  /** New sandboxes admitted per UTC day (#7). Replays cost nothing. */
+  sandboxesPerUtcDay: 100,
+  /** New persisted sales per sandbox lifetime (#7). Replays and conflicts cost nothing. */
+  salesPerSandboxLifetime: 30,
+  /** Rows deleted per scheduled cleanup batch, and batches per run. */
+  purgeBatchSize: 500,
+  purgeMaxBatches: 20
 } as const
 
 /** First-time bootstrap IDs are admitted only near the server's time. */
 export const bootstrapWindow = { maxAgeMs: 10 * 60_000, maxSkewMs: 2 * 60_000 } as const
 export const sandboxLifetimeMs = 24 * 60 * 60_000
+
+/**
+ * A revoked sandbox is kept until this long after its creation: its bootstrap
+ * ID may embed a time 2 minutes ahead and is admitted for 10 minutes, so a
+ * purged ID can no longer be admitted as new.
+ */
+export const revokedRetentionMs = bootstrapWindow.maxAgeMs + bootstrapWindow.maxSkewMs
 
 /** 32 random bytes, base64url without padding. Sent as `Authorization: Bearer`. */
 export const Capability = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{43}$/))
@@ -66,7 +80,13 @@ export const SyncRequest = Schema.Struct({
 export type SyncRequest = typeof SyncRequest.Type
 
 export type SaleRejection =
-  "unknown_item" | "price_mismatch" | "total_mismatch" | "insufficient_cash" | "change_mismatch" | "invalid_timestamp"
+  | "unknown_item"
+  | "price_mismatch"
+  | "total_mismatch"
+  | "insufficient_cash"
+  | "change_mismatch"
+  | "invalid_timestamp"
+  | "quota_exceeded"
 
 export type SaleResult =
   | {

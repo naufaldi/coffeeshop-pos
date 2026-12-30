@@ -143,7 +143,7 @@ The Effect `Store` service accepts validated writes. D1 checks ownership, visit 
 | Malformed batch, duplicate IDs or 413 | Retry smaller groups to isolate a bad upload. Flag a failing singleton and continue. |
 | 401, visit mismatch, expired or revoked sandbox | Stop the visit's sync. Keep selling locally. Reset requires confirmation, replaces the generation and attempts revocation. Ignore obsolete replies. |
 
-Bootstrap: 1 KiB, first use within 10 minutes behind or 2 minutes ahead of server time. A sandbox expires after 24 hours. Sync: 32 KiB, 1–10 sales, 1–20 lines each, quantity 1–99, integer IDR up to 100,000,000. No automated retention cleanup, admission caps or production throttling yet. Do not expose this local service publicly. See the [API reference](../services/api/README.md) for exact errors.
+Bootstrap: 1 KiB, first use within 10 minutes behind or 2 minutes ahead of server time. A sandbox expires after 24 hours. Sync: 32 KiB, 1–10 sales, 1–20 lines each, quantity 1–99, integer IDR up to 100,000,000. Admission is capped at 100 new sandboxes per UTC day (429 `throttled` with `Retry-After` to UTC midnight at the cap) and 30 new sales per sandbox lifetime (excess sales rejected per-sale with `quota_exceeded`); Workers rate-limit bindings throttle bootstrap ingress and per-sandbox sync; a scheduled handler purges expired and long-revoked sandboxes in bounded batches. Do not expose this local service publicly. See the [API reference](../services/api/README.md) for exact errors.
 
 ## Run and verify
 

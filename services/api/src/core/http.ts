@@ -85,7 +85,8 @@ const route = (request: Request) => {
     return Effect.gen(function* () {
       const capability = yield* bearer(request)
       const body = yield* decodeBody(BootstrapRequest, request, limits.bootstrapBodyBytes)
-      const { created, sandbox } = yield* bootstrap(body, capability)
+      const clientIp = request.headers.get("cf-connecting-ip")?.trim().slice(0, 128)
+      const { created, sandbox } = yield* bootstrap(body, capability, clientIp ? `bootstrap:${clientIp}` : "bootstrap")
       return json(created ? 201 : 200, sandbox)
     })
   }
@@ -128,12 +129,10 @@ export const handle = (request: Request) =>
       Expired: (error) => Effect.succeed(problem(410, error.code)),
       Throttled: (error) =>
         Effect.succeed(problem(429, "throttled", { "retry-after": String(error.retryAfterSeconds) })),
-      Unavailable: (error) =>
-        Effect.logError("store unavailable", error.cause).pipe(
-          Effect.as(problem(503, "unavailable", { "retry-after": "5" }))
-        )
+      // Logs carry only the error category: causes can embed SQL, payloads or
+      // credentials, and the client already gets a stable code to act on.
+      Unavailable: () =>
+        Effect.logError("store unavailable").pipe(Effect.as(problem(503, "unavailable", { "retry-after": "5" })))
     }),
-    Effect.catchCause((cause) =>
-      Effect.logError("unhandled defect", cause).pipe(Effect.as(problem(500, "internal_error")))
-    )
+    Effect.catchCause(() => Effect.logError("unhandled defect").pipe(Effect.as(problem(500, "internal_error"))))
   )

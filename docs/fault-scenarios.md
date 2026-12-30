@@ -1,6 +1,6 @@
 # Fault scenarios: tablet sync against local Worker and D1
 
-These scripts check cash and manual QR receipts when the network, the app process or the server's reply fails. Admission caps and expiry cleanup (#7) are out of scope here.
+These scripts check cash and manual QR receipts when the network, the app process or the server's reply fails. Admission caps and expiry cleanup (#7) are enforced by the API and covered by its tests; the on-device quota script still belongs to the device session in #9.
 
 The tablet stays the source of truth. With test sync on, each sale commits its receipt and one upload-queue entry in the same SQLite transaction. The queue entry holds the exact sale payload, so every retry sends the same sale ID and bytes. A sale is marked **Tersinkron** only after the server acknowledges that sale for the active visit. Reset bumps a visit generation in the same transaction that deletes the sales and the queue, so a reply for the old visit changes nothing.
 

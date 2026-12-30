@@ -1,4 +1,5 @@
 import { Effect, Layer } from "effect"
+import { limits } from "../core/contract.ts"
 import { type SandboxRecord, Store, type StoredSale, Unavailable } from "../core/ports.ts"
 
 interface SandboxRow {
@@ -65,12 +66,19 @@ export const d1Store = (db: D1Database) =>
           db.prepare(`SELECT ${sandboxColumns} FROM sandbox WHERE sandbox_id = ?`).bind(sandboxId).first<SandboxRow>()
         ).pipe(Effect.map((row) => (row === null ? undefined : toSandbox(row)))),
 
-      insertSandbox: (record) =>
-        run(() =>
+      insertSandbox: (record) => {
+        // One transaction: insert the sandbox only while the UTC-day counter is
+        // below the cap, then increment the counter only if this sandbox ID
+        // was actually inserted (a replay or a lost race increments nothing).
+        // The read-back is empty exactly when the cap refused admission.
+        const day = new Date(record.createdAt).toISOString().slice(0, 10)
+        return run(() =>
           db.batch<SandboxRow>([
             db
               .prepare(
-                `INSERT INTO sandbox (${sandboxColumns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                `INSERT INTO sandbox (${sandboxColumns})
+             SELECT ?, ?, ?, ?, ?, ?, ?, ?
+             WHERE COALESCE((SELECT count FROM admission_day WHERE day = ?), 0) < ?
              ON CONFLICT (bootstrap_id) DO NOTHING`
               )
               .bind(
@@ -81,11 +89,55 @@ export const d1Store = (db: D1Database) =>
                 record.fixtureVersion,
                 record.createdAt,
                 record.expiresAt,
-                record.revokedAt
+                record.revokedAt,
+                day,
+                limits.sandboxesPerUtcDay
               ),
+            db
+              .prepare(
+                `INSERT INTO admission_day (day, count)
+             SELECT ?, 1 WHERE EXISTS (SELECT 1 FROM sandbox WHERE sandbox_id = ?)
+             ON CONFLICT (day) DO UPDATE SET count = count + 1
+             WHERE EXISTS (SELECT 1 FROM sandbox WHERE sandbox_id = ?)`
+              )
+              .bind(day, record.sandboxId, record.sandboxId),
             db.prepare(`SELECT ${sandboxColumns} FROM sandbox WHERE bootstrap_id = ?`).bind(record.bootstrapId)
           ])
-        ).pipe(Effect.map(([, select]) => toSandbox(select!.results[0]!))),
+        ).pipe(
+          Effect.map(([, , select]) => {
+            const row = select!.results[0]
+            return row === undefined ? undefined : toSandbox(row)
+          })
+        )
+      },
+
+      purgeSandboxes: (input) => {
+        // One bounded batch: two separate indexed candidate searches (expiry
+        // index, then revoked-created index), unioned and capped, so each
+        // branch seeks its range instead of scanning on an OR. Sales go first
+        // so the sandbox delete never depends on FK cascade enforcement.
+        const select = `SELECT sandbox_id FROM (
+          SELECT sandbox_id, expires_at, created_at FROM (
+            SELECT sandbox_id, expires_at, created_at FROM sandbox
+            WHERE expires_at <= ?1
+            ORDER BY expires_at ASC, created_at ASC, sandbox_id ASC LIMIT ?3
+          )
+          UNION
+          SELECT sandbox_id, expires_at, created_at FROM (
+            SELECT sandbox_id, expires_at, created_at FROM sandbox
+            WHERE revoked_at IS NOT NULL AND created_at < ?2
+            ORDER BY revoked_at ASC, created_at ASC, sandbox_id ASC LIMIT ?3
+          )
+        ) ORDER BY expires_at ASC, created_at ASC, sandbox_id ASC LIMIT ?3`
+        const bind = (stmt: D1PreparedStatement) => stmt.bind(input.now, input.revokedCreatedBefore, input.limit)
+        return run(() =>
+          db.batch<{ n: number }>([
+            bind(db.prepare(`SELECT COUNT(*) AS n FROM (${select})`)),
+            bind(db.prepare(`DELETE FROM sale WHERE sandbox_id IN (${select})`)),
+            bind(db.prepare(`DELETE FROM sandbox WHERE sandbox_id IN (${select})`))
+          ])
+        ).pipe(Effect.map(([count]) => count!.results[0]!.n))
+      },
 
       revokeSandbox: (sandboxId, capabilityDigest, now) =>
         run(() =>
@@ -99,8 +151,12 @@ export const d1Store = (db: D1Database) =>
         ).pipe(Effect.asVoid),
 
       writeSales: (input) => {
-        // Each insert carries the ownership and liveness check itself, so a reset
-        // or expiry between authentication and this batch stores nothing.
+        // Each insert carries the ownership, liveness and lifetime-cap checks
+        // itself, so a reset, expiry or a concurrent batch that filled the cap
+        // between authentication and this batch stores nothing it should not.
+        // A stored sale (exact replay or conflict) passes the cap check and
+        // costs nothing; a new sale is stored only below the cap, in the
+        // order statements run inside this batch's transaction.
         const insert = db.prepare(
           `INSERT INTO sale (sandbox_id, sale_id, payload_digest, receipt_number, created_at, lines_json,
                            total_idr, cash_tendered_idr, change_idr, ack_id, accepted_at, method)
@@ -109,6 +165,10 @@ export const d1Store = (db: D1Database) =>
            SELECT 1 FROM sandbox
            WHERE sandbox_id = ?1 AND capability_digest = ?12 AND visit_id = ?13
              AND revoked_at IS NULL AND expires_at > ?11
+         )
+         AND (
+           EXISTS (SELECT 1 FROM sale WHERE sandbox_id = ?1 AND sale_id = ?2)
+           OR (SELECT COUNT(*) FROM sale WHERE sandbox_id = ?1) < ?15
          )
          ON CONFLICT (sandbox_id, sale_id) DO NOTHING`
         )
@@ -130,7 +190,8 @@ export const d1Store = (db: D1Database) =>
                 input.now,
                 input.capabilityDigest,
                 input.visitId,
-                sale.cashTenderedIdr === null ? "qr_manual" : "cash"
+                sale.cashTenderedIdr === null ? "qr_manual" : "cash",
+                limits.salesPerSandboxLifetime
               )
             ),
             db.prepare(`SELECT ${sandboxColumns} FROM sandbox WHERE sandbox_id = ?`).bind(input.sandboxId),
