@@ -1,0 +1,120 @@
+# Android emulator evidence for #3, #9, #23, #25 (shared device runs for #14).
+# Standard GitHub-hosted Linux runner only: KVM is available there, the
+# emulator and the local Worker/D1 share the runner's loopback, and the app
+# reaches the Worker at 10.0.2.2. Read-only permissions, no secrets, no
+# deployment, no signing or publication. Manual or emulator-path PRs only;
+# never on every push to main.
+name: Android emulator
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/android-emulator.yml
+      - tool/emulator/**
+      - apps/pos/lib/**
+      - apps/pos/android/**
+      - apps/pos/pubspec.yaml
+      - apps/pos/pubspec.lock
+      - services/api/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pilot:
+    name: Tablet boot + force-stop pilot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      EMULATOR_ARTIFACTS: ${{ github.workspace }}/emulator-artifacts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: services/api/package.json
+          package-manager-cache: false
+
+      - name: Install pinned pnpm and select JDK 17
+        run: |
+          npm install --global "$(node -p 'require("./services/api/package.json").packageManager')"
+          if [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
+            echo "JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64" >> "$GITHUB_ENV"
+            echo "/usr/lib/jvm/java-17-openjdk-amd64/bin" >> "$GITHUB_PATH"
+          fi
+          java -version 2>&1 | head -n 3
+          node --version; pnpm --version
+
+      - name: Install pinned Flutter
+        run: tool/flutter-bootstrap.sh --sdk-only >> "$GITHUB_PATH"
+
+      - name: Build the sync APK once
+        run: |
+          mkdir -p "$EMULATOR_ARTIFACTS"
+          flutter --version | head -n 2
+          cd apps/pos
+          tool/release_apk.sh --no-cache -- --dart-define=SYNC_API_URL=http://10.0.2.2:8788/v1
+          sha256sum build/release-apk/app-release.apk > "$EMULATOR_ARTIFACTS/apk-sha256.txt"
+          cat "$EMULATOR_ARTIFACTS/apk-sha256.txt"
+
+      - name: Start local Worker, D1 and fault proxy on loopback
+        run: |
+          mkdir -p "$EMULATOR_ARTIFACTS"
+          cd services/api
+          pnpm install --frozen-lockfile
+          pnpm db:migrate:local
+          nohup pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8787 \
+            > "$EMULATOR_ARTIFACTS/worker.log" 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -s -o /dev/null http://127.0.0.1:8787/; then break; fi
+            sleep 2
+          done
+          curl -s -o /dev/null -w 'worker direct: %{http_code}\n' http://127.0.0.1:8787/ || true
+          cd "$GITHUB_WORKSPACE"
+          nohup python3 tool/emulator/proxy.py --listen-port 8788 \
+            --upstream 127.0.0.1:8787 --control-port 8789 \
+            --log "$EMULATOR_ARTIFACTS/proxy.jsonl" \
+            > "$EMULATOR_ARTIFACTS/proxy-stdout.log" 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -s http://127.0.0.1:8789/status; then echo; break; fi
+            sleep 1
+          done
+          curl -s -o /dev/null -w 'worker via proxy: %{http_code}\n' http://127.0.0.1:8788/v1/__pilot_probe || true
+
+      - name: Boot tablet emulator
+        run: |
+          tool/emulator/boot.sh tablet
+          cat "$EMULATOR_ARTIFACTS/tablet-boot.env" >> "$GITHUB_ENV"
+
+      - name: Pilot — install, launch, force-stop, relaunch
+        env:
+          DEVICE_LABEL: tablet
+        run: tool/emulator/pilot.sh apps/pos/build/release-apk/app-release.apk
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Android emulator pilot"
+            echo "commit: $GITHUB_SHA"
+            for f in "$EMULATOR_ARTIFACTS"/*-boot.tsv "$EMULATOR_ARTIFACTS"/*-summary.tsv; do
+              [ -f "$f" ] || continue
+              echo; echo "### $(basename "$f")"; echo '```'; cat "$f"; echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload pilot evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-emulator-pilot-${{ github.run_attempt }}
+          path: ${{ github.workspace }}/emulator-artifacts
+          retention-days: 14
+          if-no-files-found: warn
