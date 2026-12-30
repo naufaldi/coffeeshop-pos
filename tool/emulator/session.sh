@@ -119,9 +119,20 @@ add_item() { # <name> [category-label-unused] [times]
   # scrolling the grid instead of filtering by category.
   local name="$1" times="${3:-1}" i
   for i in $(seq 1 "$times"); do
-    tap_text_scrolled "$name" || return 1
+    # The Kasir menu adds via each tile's Tambah button; tapping the tile
+    # itself does not add. Fall back to the tile label if the button is
+    # absent (quantity stepper states merge labels differently).
+    if ! tap_text_scrolled "Tambah $name"; then
+      tap_text_scrolled "$name" || return 1
+    fi
     settle 1
   done
+}
+
+wait_48k() {
+  # Totals render as merged '48000 IDR' semantics in some layouts and as
+  # formatted 'Rp48.000' text in others; accept either.
+  wait_label "48000" 20 || wait_label "48.000" 20
 }
 
 ring_48k() {
@@ -279,7 +290,7 @@ phase_tablet_rotation() {
     check "tablet-ring-up" FAIL "could not ring up the 48k order"
     return
   fi
-  wait_label "48000" 30 && check "tablet-order-total-portrait" PASS "order total visible in portrait" \
+  wait_48k && check "tablet-order-total-portrait" PASS "order total visible in portrait" \
     || check "tablet-order-total-portrait" FAIL "48000 not found in portrait"
   find_tap "Bayar" >/dev/null && check "tablet-checkout-reachable-portrait" PASS "Bayar present" \
     || check "tablet-checkout-reachable-portrait" FAIL "Bayar missing in portrait"
@@ -292,7 +303,7 @@ phase_tablet_rotation() {
   fi
   settle 2
   shot "order_landscape_100"
-  wait_label "48000" 30 && check "tablet-order-intact-landscape" PASS "items/total intact after rotate" \
+  wait_48k && check "tablet-order-intact-landscape" PASS "items/total intact after rotate" \
     || check "tablet-order-intact-landscape" FAIL "order not found after rotate to landscape"
   find_tap "Bayar" >/dev/null && check "tablet-checkout-reachable-landscape" PASS "Bayar present landscape" \
     || check "tablet-checkout-reachable-landscape" FAIL "Bayar missing landscape"
@@ -301,7 +312,7 @@ phase_tablet_rotation() {
     || check "tablet-rotate-back-portrait" FAIL "orientation did not return to portrait"
   settle 2
   shot "order_portrait_return"
-  wait_label "48000" 30 && check "tablet-order-intact-portrait-return" PASS "order intact after rotate back" \
+  wait_48k && check "tablet-order-intact-portrait-return" PASS "order intact after rotate back" \
     || check "tablet-order-intact-portrait-return" FAIL "order lost after rotate back"
 }
 
@@ -876,7 +887,7 @@ phase_phone() {
   ring_48k || check "phone-ring-up" FAIL "ring-up failed"
   tap_text "Lihat pesanan" --contains && check "phone-cart-opened" PASS "order step opened" \
     || check "phone-cart-opened" FAIL "order step unreachable"
-  wait_label "48000" 30 && check "phone-order-portrait" PASS "order intact in portrait cart" \
+  wait_48k && check "phone-order-portrait" PASS "order intact in portrait cart" \
     || check "phone-order-portrait" FAIL "order missing in portrait"
   shot "phone_cart_portrait"
 
@@ -884,7 +895,7 @@ phase_phone() {
     || check "phone-rotate-landscape" FAIL "landscape not reached"
   settle 2
   shot "phone_cart_landscape"
-  wait_label "48000" 30 && check "phone-order-landscape" PASS "order intact in landscape" \
+  wait_48k && check "phone-order-landscape" PASS "order intact in landscape" \
     || check "phone-order-landscape" FAIL "order missing in landscape"
   set_logical_orientation portrait || check "phone-rotate-back" FAIL "portrait not restored"
   settle 2
