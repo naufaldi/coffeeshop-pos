@@ -179,13 +179,21 @@ pull_db() {
 
 # snapshot_db <label>: pull + sanitize; leaves $ARTIFACTS/<device>_<label>.json
 # and echoes the json path. Call with the app stopped for a consistent copy.
+# The raw pull lives in mktemp scratch OUTSIDE $ARTIFACTS (the upload root)
+# and is deleted as soon as the sanitized snapshot exists: raw payloads
+# must never reach an uploaded artifact.
 snapshot_db() {
   local label="$1"
-  local dir="$ARTIFACTS/db-$DEVICE_LABEL-$label"
+  local rawdir
+  rawdir="$(mktemp -d)" || return 1
   local db
-  db="$(pull_db "$dir")" || return 1
+  db="$(pull_db "$rawdir")" || { rm -rf "$rawdir"; return 1; }
   local out="$ARTIFACTS/${DEVICE_LABEL}_${label}.json"
-  python3 "$SCRIPT_DIR/db_snapshot.py" snapshot "$db" "$out" >/dev/null || return 1
+  if ! python3 "$SCRIPT_DIR/db_snapshot.py" snapshot "$db" "$out" >/dev/null; then
+    rm -rf "$rawdir"
+    return 1
+  fi
+  rm -rf "$rawdir"
   echo "$out"
 }
 

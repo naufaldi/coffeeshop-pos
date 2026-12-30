@@ -266,6 +266,16 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Guard raw DB files out of the artifact
+        if: always()
+        run: |
+          hits="$(find "$EMULATOR_ARTIFACTS" \( -name '*.sqlite' -o -name '*.sqlite-wal' -o -name '*.sqlite-shm' \) -print 2>/dev/null)"
+          if [ -n "$hits" ]; then
+            echo "Raw database files must never be uploaded:"
+            echo "$hits"
+            exit 1
+          fi
+
       - name: Upload full-session evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
