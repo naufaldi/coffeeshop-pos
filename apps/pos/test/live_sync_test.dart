@@ -33,6 +33,8 @@ class _Proxy {
   late final HttpServer _server;
   final _client = HttpClient();
   bool dropNextSync = false;
+  bool dropNextAttach = false;
+  int attachRequests = 0;
   Completer<void>? holdSync;
   int syncRequests = 0;
 
@@ -57,6 +59,15 @@ class _Proxy {
     final reply = await out.close();
     final replyBody = await reply.fold<List<int>>([], (a, b) => a..addAll(b));
     final isSync = path.endsWith('sales:sync');
+    if (path == 'sandboxes' && request.method == 'POST') {
+      attachRequests++;
+      if (dropNextAttach) {
+        dropNextAttach = false;
+        final socket = await request.response.detachSocket(writeHeaders: false);
+        socket.destroy();
+        return;
+      }
+    }
     if (isSync) {
       syncRequests++;
       await holdSync?.future;
@@ -408,4 +419,124 @@ void main() {
     },
     skip: _api.isEmpty ? 'set --dart-define=LIVE_SYNC_API' : false,
   );
+
+  test(
+    'offline launch creates the visit; restart keeps it and syncs once',
+    () async {
+      var (register, db) = await launch();
+      final created = (await store(register).activeVisit())!;
+      expect(created.bootstrapId, isNull);
+      expect(created.sandboxId, isNull);
+      expect(proxy.attachRequests, 0, reason: 'offline: nothing was sent');
+      final sale = await sell(register, ['es-kopi-susu'], 20000);
+      await close(register, db);
+
+      (register, db) = await launch();
+      expect((await store(register).activeVisit())!.visitId, created.visitId);
+      connection.value = true;
+      await settle(register);
+      expect(register.saleById(sale.id)!.syncState, SyncState.synced);
+      final visit = (await store(register).activeVisit())!;
+      expect(visit.sandboxId, isNotNull);
+      // ignore: avoid_print
+      print(
+        'LIVE offline-launch visit=${visit.visitId} '
+        'sandbox=${visit.sandboxId} sale=${sale.id}',
+      );
+      await close(register, db);
+    },
+    skip: _api.isEmpty ? 'set --dart-define=LIVE_SYNC_API' : false,
+  );
+
+  test(
+    'a lost attach reply retries the same bootstrap ID to one sandbox',
+    () async {
+      final (register, db) = await launch();
+      addTearDown(() => close(register, db));
+      final sale = await sell(register, ['americano'], 20000);
+      proxy.dropNextAttach = true;
+      connection.value = true;
+      await settle(register);
+      expect(proxy.attachRequests, 1, reason: 'the Worker committed it');
+      final midway = (await store(register).activeVisit())!;
+      expect(midway.sandboxId, isNull);
+      expect(midway.bootstrapId, isNotNull);
+
+      await register.syncNow();
+      await settle(register);
+      expect(proxy.attachRequests, 2);
+      final visit = (await store(register).activeVisit())!;
+      expect(visit.bootstrapId, midway.bootstrapId);
+      expect(visit.sandboxId, isNotNull);
+      expect(register.saleById(sale.id)!.syncState, SyncState.synced);
+      // ignore: avoid_print
+      print('LIVE lost-attach sandbox=${visit.sandboxId} sale=${sale.id}');
+    },
+    skip: _api.isEmpty ? 'set --dart-define=LIVE_SYNC_API' : false,
+  );
+
+  test('an expired first attach recovers on tap without losing or '
+      'duplicating sales', () async {
+    // First launch against an unreachable server, with the device clock
+    // 11 minutes behind: the bootstrap ID is persisted, then ages out.
+    final deadDb = LocalDatabase(NativeDatabase(dbFile));
+    final dead = RegisterController(
+      syncedServices(
+        deadDb,
+        gateway: HttpSyncGateway(Uri.parse('http://127.0.0.1:1/v1')),
+        vault: vault,
+        connectivity: connection,
+        clock: () => DateTime.now().subtract(const Duration(minutes: 11)),
+      ),
+    );
+    await dead.load();
+    dead.enterAsGuest();
+    connection.value = true;
+    await settle(dead);
+    connection.value = false;
+    final attempted = (await store(dead).activeVisit())!;
+    expect(attempted.bootstrapId, isNotNull, reason: 'persisted before');
+    expect(attempted.sandboxId, isNull);
+    final cash = await sell(dead, ['es-kopi-susu'], 20000);
+    dead.add('es-kopi-susu');
+    final qr = (await dead.confirmQr())!;
+    final frozen = [
+      for (final u in await store(dead).nextUploads(10)) u.payload,
+    ];
+    await close(dead, deadDb);
+
+    var (register, db) = await launch();
+    connection.value = true;
+    await settle(register);
+    expect(register.syncIssue, 'bootstrap_expired');
+    expect([
+      for (final u in await store(register).nextUploads(10)) u.payload,
+    ], frozen);
+
+    await register.renewAttach();
+    await settle(register);
+    expect(register.syncIssue, isNull);
+    final renewed = (await store(register).activeVisit())!;
+    expect(renewed.visitId, attempted.visitId);
+    expect(renewed.generation, attempted.generation);
+    expect(renewed.bootstrapId, isNot(attempted.bootstrapId));
+    expect(register.saleById(cash.id)!.syncState, SyncState.synced);
+    expect(register.saleById(qr.id)!.syncState, SyncState.synced);
+    expect(await store(register).nextUploads(10), isEmpty);
+
+    expect(await register.resetDemo(), isTrue);
+    await register.services.sync!.pendingRevoke;
+    final fresh = await sell(register, ['pisang-goreng'], 15000);
+    await settle(register);
+    expect(register.saleById(fresh.id)!.syncState, SyncState.synced);
+    final replaced = (await store(register).activeVisit())!;
+    expect(replaced.sandboxId, isNot(renewed.sandboxId));
+    // ignore: avoid_print
+    print(
+      'LIVE expired-attach old=${renewed.sandboxId} '
+      'new=${replaced.sandboxId} cash=${cash.id} qr=${qr.id} '
+      'fresh=${fresh.id}',
+    );
+    await close(register, db);
+  }, skip: _api.isEmpty ? 'set --dart-define=LIVE_SYNC_API' : false);
 }

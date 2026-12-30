@@ -68,6 +68,21 @@ class CloudSync {
   bool _recoverable(VisitRow visit) =>
       visit.sandboxId != null && _payloadErrors.contains(visit.issue);
 
+  Future<VisitRow>? _creating;
+
+  /// The current visit, creating it on first use. Concurrent callers share
+  /// one creation, so a reset cannot race it and reuse its generation.
+  Future<VisitRow> ensureVisit() =>
+      _creating ??= _visit().whenComplete(() => _creating = null);
+
+  /// Grants a never-attached visit whose bootstrap ID the server refused
+  /// as expired a fresh one. The visit ID, capability and generation stay,
+  /// so queued sales keep their identity.
+  Future<bool> renewAttach() async {
+    final visit = await store.activeVisit();
+    return visit != null && await store.renewAttach(visit.generation);
+  }
+
   Future<VisitRow> _visit() async {
     if (await store.activeVisit() case final visit?) return visit;
     final visit = VisitRow(generation: 1, visitId: _hex(16));
@@ -80,7 +95,7 @@ class CloudSync {
   /// Attaches the visit if needed, then uploads queued sales in bounded,
   /// serialized batches until the queue is drained or a request fails.
   Future<SyncRunResult> run() async {
-    final visit = await _visit();
+    final visit = await ensureVisit();
     final generation = visit.generation;
     if (visit.issue != null) {
       if (!_recoverable(visit)) {
@@ -190,11 +205,8 @@ class CloudSync {
   /// generation, in one local transaction; then revokes the old sandbox if
   /// the server can be reached, or leaves it to expire.
   Future<void> reset() async {
-    final old = await store.activeVisit();
-    final next = VisitRow(
-      generation: (old?.generation ?? 0) + 1,
-      visitId: _hex(16),
-    );
+    final old = await ensureVisit();
+    final next = VisitRow(generation: old.generation + 1, visitId: _hex(16));
     await vault.write(next.visitId, newCapability(_random));
     try {
       await store.reset(nextVisit: next);
@@ -202,7 +214,7 @@ class CloudSync {
       await _discardCapability(next.visitId);
       rethrow;
     }
-    if (old != null) pendingRevoke = _retire(old);
+    pendingRevoke = _retire(old);
   }
 
   Future<void> _retire(VisitRow old) async {

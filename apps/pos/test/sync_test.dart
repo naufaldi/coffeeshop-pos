@@ -29,6 +29,20 @@ class _Server extends FakeSyncGateway {
   Completer<void>? gate;
   int uploads = 0;
 
+  /// Bootstrap IDs that reached the server, in order.
+  final attachIds = <String>[];
+
+  /// Commit the sandbox, then lose the reply.
+  bool dropAttachReply = false;
+
+  /// Hold the attach until completed, to reset while it is out.
+  Completer<void>? attachGate;
+  Completer<void>? attachStarted;
+
+  /// Refuse bootstrap IDs older than the server window, like the Worker.
+  bool enforceWindow = false;
+  DateTime Function()? serverClock;
+
   /// The reset's revoke does not reach the server, as when offline.
   bool failRevoke = false;
 
@@ -48,11 +62,27 @@ class _Server extends FakeSyncGateway {
     required String visitId,
   }) async {
     if (failAttach case final f?) throw f;
-    return super.attach(
+    if (!(attachStarted?.isCompleted ?? true)) attachStarted!.complete();
+    await attachGate?.future;
+    attachIds.add(bootstrapId);
+    if (enforceWindow) {
+      final ms = int.parse(
+        bootstrapId.replaceAll('-', '').substring(0, 12),
+        radix: 16,
+      );
+      if (serverClock!().millisecondsSinceEpoch - ms > 600000) {
+        throw const SyncFailure('bootstrap_expired', retryable: false);
+      }
+    }
+    final sandbox = await super.attach(
       capability: capability,
       bootstrapId: bootstrapId,
       visitId: visitId,
     );
+    if (dropAttachReply) {
+      throw const SyncFailure('network', retryable: true);
+    }
+    return sandbox;
   }
 
   @override
@@ -79,6 +109,24 @@ class _Server extends FakeSyncGateway {
 class _FaultyVault extends MemoryCapabilityVault {
   String? unreadable;
   String? undeletable;
+  bool failWrites = false;
+
+  /// Holds the first write until completed, so a test can act while the
+  /// first visit is still being created.
+  Completer<void>? firstWriteGate;
+  Completer<void>? writeStarted;
+  bool _writeGated = false;
+
+  @override
+  Future<void> write(String visitId, String capability) async {
+    if (firstWriteGate case final gate? when !_writeGated) {
+      _writeGated = true;
+      if (!(writeStarted?.isCompleted ?? true)) writeStarted!.complete();
+      await gate.future;
+    }
+    if (failWrites) throw StateError('write failed');
+    return super.write(visitId, capability);
+  }
 
   @override
   Future<String?> read(String visitId) async {
@@ -593,6 +641,261 @@ void main() {
       final sale = (await store.loadAll()).single;
       expect((sale.id, sale.totalIdr, sale.changeIdr), (id, 18000, 2000));
       expect((await store.nextUploads(1)).single.payload, frozen);
+    },
+  );
+
+  test('offline launch creates the visit durably for later sync', () async {
+    var (register, db) = await launch();
+    final visit = (await store(register).activeVisit())!;
+    expect(visit.generation, 1);
+    expect(visit.bootstrapId, isNull);
+    expect(visit.sandboxId, isNull);
+    expect(vault.secrets.keys, [visit.visitId]);
+    expect(vault.secrets[visit.visitId], hasLength(43));
+    expect(server.attachIds, isEmpty);
+    expect(server.uploads, 0, reason: 'offline: no network call');
+    final sale = await ringUp(register);
+    final capability = vault.secrets[visit.visitId];
+    await close(register, db);
+
+    (register, db) = await launch();
+    final reopened = (await store(register).activeVisit())!;
+    expect(reopened.visitId, visit.visitId);
+    expect(vault.secrets, {visit.visitId: capability});
+    expect(register.saleById(sale.id)!.syncState, SyncState.savedOnDevice);
+    connection.value = true;
+    await settle(register);
+    expect(register.saleById(sale.id)!.syncState, SyncState.synced);
+    expect(server.attachIds, hasLength(1));
+    expect(server.accepted.keys, [sale.id]);
+    await close(register, db);
+  });
+
+  test('a vault failure at launch leaves the register usable and the '
+      'visit is created on a later run', () async {
+    final faulty = _FaultyVault()..failWrites = true;
+    vault = faulty;
+    var (register, db) = await launch();
+    expect(register.startup, RegisterStartup.ready);
+    expect(await store(register).activeVisit(), isNull);
+    final sale = await ringUp(register);
+
+    faulty.failWrites = false;
+    connection.value = true;
+    await settle(register);
+    expect(register.saleById(sale.id)!.syncState, SyncState.synced);
+    expect(await store(register).activeVisit(), isNotNull);
+    await close(register, db);
+  });
+
+  test('local-only launch creates no visit', () async {
+    final db = LocalDatabase(NativeDatabase(dbFile));
+    final register = RegisterController(localServices(db));
+    addTearDown(() => close(register, db));
+    await register.load();
+    register.enterAsGuest();
+    register.add('es-kopi-susu');
+    expect(await register.checkoutCash(20000), isNotNull);
+    expect(await db.select(db.visits).get(), isEmpty);
+  });
+
+  test('an expired first attach stops, then the tap renews and syncs '
+      'each sale once', () async {
+    var now = DateTime.utc(2026, 12, 30, 1);
+    server
+      ..enforceWindow = true
+      ..serverClock = () {
+        return now;
+      }
+      ..failAttach = const SyncFailure('network', retryable: true);
+    Future<(RegisterController, LocalDatabase)> launchClocked() async {
+      final db = LocalDatabase(NativeDatabase(dbFile));
+      final register = RegisterController(
+        syncedServices(
+          db,
+          gateway: server,
+          vault: vault,
+          connectivity: connection,
+          clock: () => now,
+        ),
+      );
+      await register.load();
+      register.enterAsGuest();
+      return (register, db);
+    }
+
+    var (register, db) = await launchClocked();
+    connection.value = true;
+    await settle(register);
+    connection.value = false;
+    final attempted = (await store(register).activeVisit())!;
+    expect(attempted.bootstrapId, isNotNull, reason: 'persisted before');
+    expect(server.attachIds, isEmpty, reason: 'the server was unreachable');
+    final cash = await ringUp(register);
+    register.add('es-kopi-susu');
+    final qr = (await register.confirmQr())!;
+    final frozen = [
+      for (final u in await store(register).nextUploads(10)) u.payload,
+    ];
+    expect(frozen, hasLength(2));
+
+    server.failAttach = null;
+    now = now.add(const Duration(minutes: 11));
+    connection.value = true;
+    await settle(register);
+    expect(register.syncIssue, 'bootstrap_expired');
+    expect(server.attachIds, [attempted.bootstrapId]);
+    expect([
+      for (final u in await store(register).nextUploads(10)) u.payload,
+    ], frozen);
+    await close(register, db);
+
+    (register, db) = await launchClocked();
+    await settle(register);
+    expect(register.syncIssue, 'bootstrap_expired');
+    expect(server.attachIds, hasLength(1), reason: 'no automatic retry');
+    await Future.wait([register.renewAttach(), register.renewAttach()]);
+    await settle(register);
+    expect(register.syncIssue, isNull);
+    final renewed = (await store(register).activeVisit())!;
+    expect(renewed.visitId, attempted.visitId);
+    expect(renewed.generation, attempted.generation);
+    expect(renewed.bootstrapId, isNot(attempted.bootstrapId));
+    expect(server.attachIds, [attempted.bootstrapId, renewed.bootstrapId]);
+    expect(server.accepted, {cash.id: frozen[0], qr.id: frozen[1]});
+    expect(register.saleById(cash.id)!.syncState, SyncState.synced);
+    expect(register.saleById(qr.id)!.syncState, SyncState.synced);
+    await close(register, db);
+  });
+
+  test('renewal refuses attached visits, other stop reasons and stale '
+      'generations', () async {
+    final db = LocalDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final direct = DriftSaleStore(db, queueUploads: true);
+    final cloud = CloudSync(gateway: server, vault: vault, store: direct);
+    Future<void> seed(VisitRow visit) async {
+      await direct.reset(nextVisit: visit);
+      final before = (await direct.activeVisit())!;
+      expect(await cloud.renewAttach(), isFalse);
+      expect(await direct.activeVisit(), before);
+    }
+
+    VisitRow base({String? sandboxId, String? issue}) => VisitRow(
+      generation: 1,
+      visitId: 'visit',
+      bootstrapId: 'boot',
+      sandboxId: sandboxId,
+      issue: issue,
+    );
+    await seed(base(sandboxId: 'sb'));
+    await seed(base(sandboxId: 'sb', issue: 'sandbox_expired'));
+    await seed(base(sandboxId: 'sb', issue: 'sandbox_revoked'));
+    await seed(base(sandboxId: 'sb', issue: 'unauthorized'));
+    await seed(base(sandboxId: 'sb', issue: 'bootstrap_expired'));
+
+    // The one renewable state: refused bootstrap, never attached.
+    await direct.reset(nextVisit: base(issue: 'bootstrap_expired'));
+    expect(await cloud.renewAttach(), isTrue);
+    final renewed = (await direct.activeVisit())!;
+    expect(renewed.visitId, 'visit');
+    expect(renewed.generation, 1);
+    expect(renewed.bootstrapId, isNull);
+    expect(renewed.issue, isNull);
+    expect(await cloud.renewAttach(), isFalse, reason: 'already renewed');
+
+    // A replaced visit keeps its own stop reason.
+    await direct.reset(
+      nextVisit: const VisitRow(
+        generation: 2,
+        visitId: 'next',
+        issue: 'sandbox_expired',
+      ),
+    );
+    expect(await cloud.renewAttach(), isFalse);
+    expect((await direct.activeVisit())!.generation, 2);
+  });
+
+  test('a lost attach reply retries the same bootstrap ID to the same '
+      'sandbox', () async {
+    final db = LocalDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final direct = DriftSaleStore(db, queueUploads: true);
+    final cloud = CloudSync(gateway: server, vault: vault, store: direct);
+    server.dropAttachReply = true;
+    expect(await cloud.run(), SyncRunResult.retry);
+    final midway = (await direct.activeVisit())!;
+    expect(midway.sandboxId, isNull);
+    expect(midway.bootstrapId, isNotNull);
+
+    server.dropAttachReply = false;
+    expect(await cloud.run(), SyncRunResult.done);
+    final after = (await direct.activeVisit())!;
+    expect(after.sandboxId, 'sandbox-${midway.bootstrapId}');
+    expect(server.attachIds, [midway.bootstrapId, midway.bootstrapId]);
+  });
+
+  test('a throttled attach keeps its bootstrap ID and shows no stop', () async {
+    final db = LocalDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final direct = DriftSaleStore(db, queueUploads: true);
+    final cloud = CloudSync(gateway: server, vault: vault, store: direct);
+    server.failAttach = const SyncFailure(
+      'throttled',
+      retryable: true,
+      retryAfter: Duration(hours: 1),
+    );
+    expect(await cloud.run(), SyncRunResult.retry);
+    expect(cloud.retryAfter, const Duration(hours: 1));
+    final refused = (await direct.activeVisit())!;
+    expect(refused.bootstrapId, isNotNull);
+    expect(refused.issue, isNull);
+    expect(await cloud.visitIssue(), isNull);
+
+    server.failAttach = null;
+    expect(await cloud.run(), SyncRunResult.done);
+    expect(
+      (await direct.activeVisit())!.bootstrapId,
+      refused.bootstrapId,
+      reason: 'the same ID is retried after the throttle',
+    );
+  });
+
+  test(
+    'reset during first visit creation cannot keep the old sandbox',
+    () async {
+      final db = LocalDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final slowVault = _FaultyVault()
+        ..firstWriteGate = Completer<void>()
+        ..writeStarted = Completer<void>();
+      final direct = DriftSaleStore(db, queueUploads: true);
+      final cloud = CloudSync(gateway: server, vault: slowVault, store: direct);
+      server
+        ..attachGate = Completer<void>()
+        ..attachStarted = Completer<void>();
+      final run = cloud.run();
+      // Creation is inside its vault write; no visit row exists yet.
+      await slowVault.writeStarted!.future.timeout(const Duration(seconds: 5));
+      final resetting = cloud.reset();
+      // Give the reset its chance to read the (missing) visit.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      slowVault.firstWriteGate!.complete();
+      await resetting;
+      await cloud.pendingRevoke;
+      await server.attachStarted!.future.timeout(const Duration(seconds: 5));
+      server.attachGate!.complete();
+
+      expect(await run, SyncRunResult.superseded);
+      final visit = (await direct.activeVisit())!;
+      expect(visit.generation, 2);
+      expect(visit.sandboxId, isNull);
+      expect(visit.bootstrapId, isNull);
+      expect(slowVault.secrets.keys, [visit.visitId]);
+
+      expect(await cloud.run(), SyncRunResult.done);
+      expect((await direct.activeVisit())!.sandboxId, isNotNull);
+      expect(slowVault.secrets.keys, [visit.visitId]);
     },
   );
 

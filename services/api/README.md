@@ -33,7 +33,7 @@ Every request carries the visit's guest capability as `Authorization: Bearer <ca
 ```
 
 - `201` new sandbox, `200` the same sandbox again for a retried `bootstrapId` (any time while it is live). Body: `{ sandboxId, visitId, fixtureVersion, createdAt, expiresAt }`, times in ISO UTC.
-- A first-time `bootstrapId` must embed a time no older than 10 minutes and no more than 2 minutes ahead of the server; otherwise `410 bootstrap_expired`. Persist the ID before the first attempt and reuse it on every retry.
+- A first-time `bootstrapId` must embed a time no older than 10 minutes and no more than 2 minutes ahead of the server; otherwise `410 bootstrap_expired`. Persist the ID before the first attempt and reuse it on every retry. If the server answers `410 bootstrap_expired`, no sandbox exists for that ID: the app shows it and, only when the cashier taps **Sinkronkan sekarang**, mints a fresh bootstrap ID for the same visit (same visit ID and capability) and retries. Nothing is rotated silently.
 - The sandbox expires 24 hours after it was created.
 
 ### `POST /v1/sandboxes/{sandboxId}/sales:sync` — upload a batch
@@ -86,7 +86,7 @@ Timeouts and dropped connections are also retryable with the same IDs and payloa
 ## Admission caps, rate limits and cleanup (#7)
 
 - At most 100 new sandboxes are admitted per UTC day, counted in `admission_day` inside the same D1 transaction as the insert, so cleanup cannot refund slots. A replayed bootstrap costs nothing. The 101st new sandbox gets `429 throttled` with `Retry-After` to UTC midnight.
-- Known limit: a bootstrap ID refused by the day cap keeps aging, so tomorrow's retry gets `410 bootstrap_expired` instead of a fresh sandbox. Rotating an expired unused bootstrap ID is separate work; until then the only recovery is resetting the demo, which deletes local receipts.
+- A bootstrap ID refused by the day cap keeps aging, so tomorrow's retry gets `410 bootstrap_expired`; the cashier taps **Sinkronkan sekarang** to mint a fresh bootstrap ID for the same visit (see above) instead of resetting. A device clock more than 10 minutes behind or 2 minutes ahead of the server keeps getting `bootstrap_expired` after each tap until the clock is corrected; receipts stay local either way.
 - Workers rate-limit bindings throttle bootstrap ingress per client before any SQL (100/60s) and sync per sandbox after authentication (120/60s); both return `429 throttled` with `Retry-After`.
 - A scheduled handler runs every 15 minutes and purges, in bounded indexed batches of 500: sandboxes at or past expiry, and revoked sandboxes created more than 12 minutes ago (10-minute admission window plus 2-minute skew, so a purged bootstrap ID can no longer be admitted as new). Live sandboxes and recently created revoked ones are never deleted. After its sandbox is purged, an old visit gets `401 unauthorized` instead of `410`: both stop sync and keep local receipts.
 - Logs hold only error categories and cleanup counts: no causes, tokens, capabilities or payloads. There are no admin routes.
