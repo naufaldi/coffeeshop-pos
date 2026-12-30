@@ -29,7 +29,7 @@ if adb_cmd root >/dev/null 2>&1; then
 else
   check "adb-root" FAIL "adb root refused; full session DB pulls need another route"
 fi
-adb_cmd wait-for-device
+timeout 30 adb_cmd wait-for-device || true
 
 if adb_cmd install -r "$APK" > "$ARTIFACTS/${DEVICE_LABEL}-install.log" 2>&1; then
   check "apk-install" PASS "adb install -r succeeded"

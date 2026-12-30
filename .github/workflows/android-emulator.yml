@@ -88,6 +88,12 @@ jobs:
           done
           curl -s -o /dev/null -w 'worker via proxy: %{http_code}\n' http://127.0.0.1:8788/v1/__pilot_probe || true
 
+      - name: Expose Android SDK tools to later steps
+        run: |
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+
       - name: Boot tablet emulator
         timeout-minutes: 25
         run: |
