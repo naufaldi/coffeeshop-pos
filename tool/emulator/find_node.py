@@ -5,10 +5,12 @@ Usage:
   find_node.py <dump.xml> <query> [--desc] [--class-required android.widget.EditText]
                [--contains]
 
-Matching uses the node's text (or content-desc with --desc), exact by
-default. Clickable matches win, then the largest bounds: a label inside a
-button reports the button's own node as clickable with the same text, and
-a price label elsewhere on the card should not shadow the tile tap.
+Matching uses the node's text or content-desc (Flutter reports visible
+labels as content-desc with empty text; --desc restricts to that
+attribute), exact by default. Clickable matches win, then the largest
+bounds: a label inside a button reports the button's own node as
+clickable with the same text, and a price label elsewhere on the card
+should not shadow the tile tap.
 Prints "<cx> <cy> <bounds>" or exits 1 when nothing matches.
 """
 
@@ -32,18 +34,18 @@ def main():
 
     with open(args.dump, encoding="utf-8") as f:
         tree = ET.parse(f)
-    attr = "content-desc" if args.desc else "text"
+    attrs = ["content-desc"] if args.desc else ["text", "content-desc"]
     best = None
     for node in tree.iter("node"):
         if args.class_required and node.get("class") != args.class_required:
             continue
-        value = node.get(attr) or ""
+        values = [node.get(a) or "" for a in attrs]
         if args.any:
             pass
         elif args.contains:
-            if args.query not in value:
+            if not any(args.query in v for v in values):
                 continue
-        elif value != args.query:
+        elif not any(v == args.query for v in values):
             continue
         bounds = BOUNDS.match(node.get("bounds") or "")
         if not bounds:

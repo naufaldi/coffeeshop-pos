@@ -247,7 +247,6 @@ preflight() {
   check "preflight-font-scale-1" PASS "font_scale=$font"
   set_logical_orientation portrait || true
   adb_cmd root >/dev/null 2>&1 || true
-  timeout 30 adb_cmd wait-for-device || true
 }
 
 # ---------- tablet phases ----------
