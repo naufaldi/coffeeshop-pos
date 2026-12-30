@@ -62,6 +62,7 @@ class SyncSheet extends StatelessWidget {
     final refused = register.refusedCount;
     final synced = recorded - pending - refused;
     final issue = register.syncIssue;
+    final canRenew = register.canRenewAttach;
     return PaymentSheet(
       header: PaymentSheetHeader(
         title: 'Status sinkronisasi',
@@ -76,9 +77,12 @@ class SyncSheet extends StatelessWidget {
               tone: StatusTone.danger,
               icon: Icons.cloud_off_outlined,
               title: 'Sinkronisasi berhenti',
-              message:
-                  'Server menolak kunjungan ini ($issue). Kasir tetap jalan; '
-                  'penjualan tetap di perangkat ini sampai reset demo.',
+              message: register.attachExpired
+                  ? 'Permintaan sambungan kunjungan ini kedaluwarsa. Tekan '
+                        'Sinkronkan sekarang untuk membuat permintaan baru. '
+                        'Penjualan tetap di perangkat ini.'
+                  : 'Server menolak kunjungan ini ($issue). Kasir tetap jalan; '
+                        'penjualan tetap di perangkat ini sampai reset demo.',
             )
           else if (!register.online && (pending > 0 || refused == 0))
             const PaymentBanner(
@@ -147,9 +151,12 @@ class SyncSheet extends StatelessWidget {
       ),
       footer: PaymentButton(
         label: 'Sinkronkan sekarang',
-        onPressed:
-            register.online && pending > 0 && !register.syncing && issue == null
-            ? register.syncNow
+        onPressed: issue == null
+            ? register.online && pending > 0 && !register.syncing
+                  ? register.syncNow
+                  : null
+            : canRenew
+            ? register.renewAttach
             : null,
       ),
     );

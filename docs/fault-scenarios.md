@@ -28,6 +28,9 @@ flutter test test/live_sync_test.dart --dart-define=LIVE_SYNC_API=http://127.0.0
 | Lost reply, then restart | Sell 2× Es Kopi Susu + 1× Roti Bakar Cokelat for Rp50.000 offline. Go online; the Worker stores the sale and the proxy drops the reply. Go offline and sell a second sale. Close the database and reopen the app (a restart), then go online. | Both receipts keep their numbers (`CS-0001`, `CS-0002`) and become **Tersinkron**; the queue is empty; D1 has one row per sale. |
 | Exact replay | The retry after the lost reply re-sends `CS-0001` byte for byte. | The Worker answers `accepted` with `replayed: true`; no second row. |
 | Another visit's credential | Upload to the visit's sandbox with a different capability. | `401 unauthorized`, not retried. |
+| Offline launch | Launch with sync on and no connection, sell, restart, then connect. | The visit ID and capability already exist from the first launch; after reconnect the sale syncs once to the sandbox created then. |
+| Lost attach reply | The proxy drops the attach reply after the Worker committed it, then the app retries. | The retry sends the same bootstrap ID and gets the same sandbox; exactly one sandbox row. |
+| Expired first attach | Attach against an unreachable server with the device clock 11 minutes behind, sell cash and QR offline, restart with the correct clock and connect. | `bootstrap_expired` is shown and nothing retries automatically. Tap **Sinkronkan sekarang**: a fresh bootstrap ID for the same visit, both sales accepted once, queue bytes unchanged. |
 | Reset during upload | A second sale's upload reaches the Worker, which commits it; the proxy holds the reply. Confirm **Reset demo** (revokes the old sandbox), ring up a new sale offline, then release the old reply. | The old reply changes nothing: the reset sale is gone, the new `CS-0001` stays **Tersimpan di perangkat** until it syncs to a new sandbox. The old bootstrap ID cannot reopen the revoked sandbox. |
 
 The test prints its sandbox and sale IDs. Compare local history with D1 afterwards:
@@ -42,7 +45,7 @@ pnpm exec wrangler d1 execute DB --local --command \
 
 ## Scripts without a server
 
-`apps/pos/test/sync_test.dart` runs on every `flutter test` with an in-memory server and covers: receipt and queue entry committed together (a failed write leaves neither, a double tap saves one), the queue surviving a restart unchanged, a lost reply with a second sale during the outage, a refused sale (`conflict`) and a refused visit (`unauthorized`) shown and never retried while cash keeps working, a late reply after reset, upgrading a local-only v1 database without changing its receipts, and capped backoff with jitter and no polling.
+`apps/pos/test/sync_test.dart` runs on every `flutter test` with an in-memory server and covers: receipt and queue entry committed together (a failed write leaves neither, a double tap saves one), the queue surviving a restart unchanged, a lost reply with a second sale during the outage, a refused sale (`conflict`) and a refused visit (`unauthorized`) shown and never retried while cash keeps working, a late reply after reset, upgrading a local-only v1 database without changing its receipts, capped backoff with jitter and no polling, visit creation at offline launch, renewal of an expired first attach on tap (double tap included), a lost attach reply and a throttled attach keeping its bootstrap ID, and reset during first visit creation.
 
 ## On the tablet emulator
 

@@ -183,6 +183,108 @@ void main() {
     });
   }
 
+  for (final textScale in [1.0, 2.0]) {
+    testWidgets('expired first attach: the sheet explains and the tap renews '
+        '(text scale $textScale)', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final services = fakeServices(
+        syncLatency: Duration.zero,
+        clock: () => DateTime(2026, 12, 4, 9, 30),
+      );
+      final store = services.store as DriftSaleStore;
+      addTearDown(store.db.close);
+      await store.ensureVisit(
+        const VisitRow(
+          generation: 1,
+          visitId: 'demo',
+          bootstrapId: '01900000-0000-7000-8000-000000000000',
+          issue: 'bootstrap_expired',
+        ),
+      );
+      await services.sync!.vault.write(
+        'demo',
+        'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      );
+      await store.save(
+        id: 'waiting-sale',
+        createdAt: DateTime.utc(2026, 12, 4, 9, 30),
+        lines: const [
+          SaleLine(
+            itemId: 'espresso',
+            name: 'Espresso',
+            unitPriceIdr: 18000,
+            quantity: 1,
+          ),
+        ],
+        cashTenderedIdr: 20000,
+      );
+      await tester.pumpWidget(CoffeeshopApp(services: services));
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.byKey(const Key('start-guest')));
+      await tap(find.byKey(const Key('sync-status')));
+      expect(find.textContaining('kedaluwarsa'), findsOneWidget);
+      expect(find.textContaining('bootstrap_expired'), findsNothing);
+      final button = find.widgetWithText(PaymentButton, 'Sinkronkan sekarang');
+      expect(
+        tester.widget<PaymentButton>(button).onPressed,
+        isNull,
+        reason: 'offline: the tap cannot renew yet',
+      );
+      (services.connectivity as FakeConnectivity).value = true;
+      await tester.pumpAndSettle();
+      expect(tester.widget<PaymentButton>(button).onPressed, isNotNull);
+      await tap(button);
+      final visit = (await store.activeVisit())!;
+      expect(visit.issue, isNull);
+      expect(visit.bootstrapId, isNot('01900000-0000-7000-8000-000000000000'));
+      expect(visit.sandboxId, isNotNull);
+      expect((await store.loadAll()).single.syncState, SyncState.synced);
+    });
+  }
+
+  testWidgets('a revoked visit keeps the old sheet text and a disabled button '
+      'even online', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final services = fakeServices(syncLatency: Duration.zero);
+    final store = services.store as DriftSaleStore;
+    addTearDown(store.db.close);
+    await store.ensureVisit(
+      const VisitRow(
+        generation: 1,
+        visitId: 'demo',
+        sandboxId: 'sb',
+        issue: 'sandbox_revoked',
+      ),
+    );
+    await tester.pumpWidget(CoffeeshopApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('start-guest')));
+    await tester.pumpAndSettle();
+    (services.connectivity as FakeConnectivity).value = true;
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sync-status')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Server menolak kunjungan ini (sandbox_revoked)'),
+      findsOneWidget,
+    );
+    final button = find.widgetWithText(PaymentButton, 'Sinkronkan sekarang');
+    expect(tester.widget<PaymentButton>(button).onPressed, isNull);
+  });
+
   for (final (stopped, waiting) in [(false, 0), (false, 1), (true, 1)]) {
     testWidgets(
       'offline history separates refusals from $waiting ${stopped ? 'stopped' : 'waiting'} uploads',

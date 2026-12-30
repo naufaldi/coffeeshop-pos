@@ -60,6 +60,10 @@ class Visits extends Table {
   Set<Column<Object>> get primaryKey => {generation};
 }
 
+/// The stop reason for a first attach the server refused as too old. The
+/// visit never attached, so it may be granted a fresh bootstrap ID.
+const bootstrapExpiredIssue = 'bootstrap_expired';
+
 /// A committed sale waiting for the server's acknowledgement. Written in the
 /// sale's own transaction; deleted when the server accepts it.
 @DataClassName('UploadRow')
@@ -313,6 +317,22 @@ class DriftSaleStore implements SaleStore {
       await (db.update(
         db.visits,
       )..where((v) => v.generation.equals(generation))).write(changes) >
+      0;
+
+  /// Clears a refused bootstrap ID so the next attach mints a new one for
+  /// the same visit. Only a visit that never attached may change: it has
+  /// sent no sale, so nothing can duplicate. False when the generation was
+  /// replaced or the visit is attached or stopped for another reason.
+  Future<bool> renewAttach(int generation) async =>
+      await (db.update(db.visits)..where(
+            (v) =>
+                v.generation.equals(generation) &
+                v.sandboxId.isNull() &
+                v.issue.equals(bootstrapExpiredIssue),
+          ))
+          .write(
+            const VisitsCompanion(bootstrapId: Value(null), issue: Value(null)),
+          ) >
       0;
 
   /// The oldest uploads the server has not refused, at most [limit].

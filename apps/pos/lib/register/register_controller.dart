@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/widgets.dart';
 
 import '../domain/models.dart';
+import '../services/local_store.dart';
 import '../services/services.dart';
 import '../services/sync_client.dart';
 
@@ -71,6 +72,13 @@ class RegisterController extends ChangeNotifier {
       _startup = RegisterStartup.failed;
     }
     if (hasListeners) notifyListeners();
+    if (_startup == RegisterStartup.ready) {
+      // The visit exists from the first launch, online or not; a storage
+      // failure here never blocks the register and retries on the next run.
+      try {
+        await services.sync?.ensureVisit();
+      } catch (_) {}
+    }
   }
 
   Future<void> _reloadSales() async {
@@ -229,6 +237,13 @@ class RegisterController extends ChangeNotifier {
   /// Cash keeps working; receipts stay on the tablet until reset.
   String? syncIssue;
 
+  /// The first attach was refused as expired; the cashier may ask for a
+  /// fresh bootstrap ID for the same visit.
+  bool get attachExpired => syncIssue == bootstrapExpiredIssue;
+
+  /// Whether the sync sheet's button may renew the attach right now.
+  bool get canRenewAttach => attachExpired && online && !syncing;
+
   Timer? _retryTimer;
   int _failures = 0;
   final Random _jitter = Random();
@@ -292,6 +307,22 @@ class RegisterController extends ChangeNotifier {
       _failures = 0;
       unawaited(syncNow());
     }
+  }
+
+  /// Cashier-requested recovery from an expired first attach: mint a new
+  /// bootstrap ID for the same visit, then sync. No automatic trigger
+  /// renews; a storage error leaves the stopped state as it was.
+  Future<void> renewAttach() async {
+    final cloud = services.sync;
+    if (cloud == null || !canRenewAttach) return;
+    try {
+      if (!await cloud.renewAttach()) return;
+      syncIssue = await cloud.visitIssue();
+    } catch (_) {
+      return;
+    }
+    notifyListeners();
+    await syncNow();
   }
 
   /// Deletes the sales recorded on this tablet, their queued uploads and the
