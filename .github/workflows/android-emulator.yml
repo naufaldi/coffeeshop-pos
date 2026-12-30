@@ -267,9 +267,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Guard raw DB files out of the artifact
+        id: guard-raw-db
         if: always()
         run: |
-          hits="$(find "$EMULATOR_ARTIFACTS" \( -name '*.sqlite' -o -name '*.sqlite-wal' -o -name '*.sqlite-shm' \) -print 2>/dev/null)"
+          hits="$(find "$EMULATOR_ARTIFACTS" -name '*.sqlite*' -print 2>/dev/null)"
           if [ -n "$hits" ]; then
             echo "Raw database files must never be uploaded:"
             echo "$hits"
@@ -277,7 +278,7 @@ jobs:
           fi
 
       - name: Upload full-session evidence
-        if: always()
+        if: always() && steps.guard-raw-db.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-emulator-full-${{ github.run_attempt }}
