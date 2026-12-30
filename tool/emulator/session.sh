@@ -622,7 +622,7 @@ phase_foreign_credential() {
   local denied
   denied="$(device_sync_attempt denied "$sandbox_a" "$foreign_scratch/body-denied.json")"
   if [[ "$denied" == 401\ unauthorized* ]]; then
-    check "foreign-credential-denied" PASS "device-presented issued B credential against A sandbox answered: $denied (credential value never stored or printed)"
+    check "foreign-credential-denied" PASS "device-presented issued B credential against A sandbox answered: $denied (credential value never uploaded or printed)"
   else
     check "foreign-credential-denied" FAIL "unexpected answer from device-presented B credential: $denied"
   fi

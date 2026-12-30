@@ -48,7 +48,8 @@ with the Captain and the release owner.
   and SHA-256 hashes of queued payloads only. Credential values, the
   Authorization header, secure-storage contents and raw payloads are never
   printed. The issued second visit's capability exists in runner
-  `mktemp` scratch (0600) outside the upload root plus a brief copy in
+  `mktemp` scratch outside the upload root (capability file mode
+  0600) plus a brief copy in
   the emulator's `/sdcard/foreign-check` while `device_http.sh` builds
   the request header; both copies are deleted when the phase ends
   (normal and `EXIT` cleanup), and summaries record only a capability

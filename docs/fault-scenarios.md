@@ -104,7 +104,8 @@ reset, quota, expiry, delayed attach):
   emulator)** — the harness genuinely issues a second visit B through
   `POST /v1/sandboxes` (`tool/emulator/issued_visit.py bootstrap`
   against the loopback Worker). B's capability lives in a `mktemp`
-  scratch directory (mode 0600) outside the artifact upload root;
+  scratch directory outside the artifact upload root (capability
+  file mode 0600);
   `device_http.sh` receives a brief copy under `/sdcard/foreign-check`
   inside the emulator while it builds the request header, and both
   copies are deleted when the phase ends (normal and `EXIT` cleanup).
