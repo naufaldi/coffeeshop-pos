@@ -70,11 +70,11 @@ void main() {
         expect(find.byType(NavSidebar), findsNothing);
         expect(find.widgetWithText(AppBar, 'Coffeeshop'), findsOneWidget);
 
-        // At the exact cutoff the full sidebar returns and carries the brand.
+        // Crossing the kit height cutoff keeps the compact rail.
         tester.view.physicalSize = const Size(915, 480);
         await tester.pumpAndSettle();
-        expect(find.byType(NavSidebar), findsOneWidget);
-        expect(find.widgetWithText(AppBar, 'Kasir'), findsOneWidget);
+        expect(find.byType(NavSidebar), findsNothing);
+        expect(find.widgetWithText(AppBar, 'Coffeeshop'), findsOneWidget);
         tester.view.physicalSize = size;
         await tester.pumpAndSettle();
       }
@@ -121,7 +121,33 @@ void main() {
     });
   }
 
-  // Issue 10: rotation swaps the shell layout (bottom bar, rail, sidebar).
+  testWidgets('tablet rail preserves space for the photo grid', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(839, 800);
+    await tester.pumpWidget(CoffeeshopApp(services: fakeServices()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('start-guest')));
+    await tester.pumpAndSettle();
+    for (final (width, columns) in [(839, 2), (840, 2), (1024, 3), (1280, 4)]) {
+      tester.view.physicalSize = Size(width.toDouble(), 800);
+      await tester.pumpAndSettle();
+      final menu = tester.getRect(find.byType(CustomScrollView));
+      final nav = tester.getCenter(find.text('Riwayat'));
+      expect(nav.dx < menu.left, width >= 840);
+      expect(menu.width, greaterThanOrEqualTo(400));
+      final tiles = find.byType(PaymentProductTile);
+      final first = tester.getRect(tiles.first);
+      expect(first.width, greaterThanOrEqualTo(168));
+      expect(tester.getTopLeft(tiles.at(columns - 1)).dy, first.top);
+      expect(
+        tester.getTopLeft(tiles.at(columns)).dy,
+        greaterThan(first.bottom),
+      );
+    }
+  });
+
+  // Issue 10: rotation swaps the shell layout (bottom bar, rail).
   // The menu position and the unpaid cart survive the round trip.
   testWidgets('rotation keeps cart and menu scroll, 200% text', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
@@ -208,7 +234,7 @@ void main() {
     await tester.pump();
     expect(offset(), closeTo(200, 0.5));
 
-    // Tablet on its side: the bottom bar becomes the sidebar.
+    // Tablet on its side: the bottom bar becomes the rail.
     tester.view.physicalSize = const Size(1280, 800);
     await tester.pumpAndSettle();
     expect(offset(), greaterThan(0));

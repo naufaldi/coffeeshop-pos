@@ -10,9 +10,12 @@ import 'theme.dart';
 import 'widgets.dart';
 
 /// Phone: menu, then the order as a separate step. Tablet: the menu on the
-/// canvas and the order as a white card beside it (DESIGN.md, Layout).
+/// canvas and the order as a white ticket beside it (DESIGN.md, Layout).
 class MenuScreen extends StatelessWidget {
   const MenuScreen({super.key});
+
+  static const _ticketWidth = 340.0;
+  static const _compactCatalogWidth = 410.0;
 
   @override
   Widget build(BuildContext context) {
@@ -22,25 +25,22 @@ class MenuScreen extends StatelessWidget {
       builder: (context, constraints) {
         // A phone, also on its side, keeps the order as its own step.
         if (isSplit(context)) {
-          final gap = theme.space(PaymentSpace.group);
-          final compact =
-              PaymentType.isLarge(context) && constraints.maxWidth < 680;
-          final cartWidth = constraints.maxWidth < 900 ? 340.0 : 380.0;
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(child: _Catalog(compact: compact)),
-              Padding(
-                padding: EdgeInsetsDirectional.fromSTEB(0, gap, gap, gap),
-                child: DecoratedBox(
-                  decoration: cardDecoration(theme),
-                  child: ClipRRect(
-                    borderRadius: theme.borderRadius,
-                    child: SizedBox(
-                      width: compact ? 280 : cartWidth,
-                      child: const CartPanel(),
-                    ),
-                  ),
+              Expanded(
+                child: _Catalog(
+                  compact:
+                      constraints.maxWidth - _ticketWidth <
+                      _compactCatalogWidth,
+                ),
+              ),
+              VerticalDivider(width: 1, color: theme.outline),
+              SizedBox(
+                width: _ticketWidth,
+                child: ColoredBox(
+                  color: theme.surface,
+                  child: const CartPanel(),
                 ),
               ),
             ],
@@ -112,28 +112,37 @@ class _Catalog extends StatelessWidget {
     final filters = ColoredBox(
       color: theme.canvas,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(gap, tablet ? related : tileGap, gap, 0),
+        padding: EdgeInsets.fromLTRB(
+          gap,
+          tablet && !preferRows ? gap : tileGap,
+          gap,
+          0,
+        ),
         // Resolve the catalog scrollable above the horizontal chip scroller.
         child: Builder(
           builder: (context) => SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: PaymentCategoryChips(
-              key: const Key('categories'),
-              categories: [
-                for (final category in _filters)
-                  PaymentCategory(
-                    category?.label ?? 'Semua',
-                    count: count(category),
-                  ),
-              ],
-              chipKey: (i, _) => Key('category-${_filters[i]?.name ?? 'all'}'),
-              selectedIndex: _filters.indexOf(register.category),
-              onSelected: (i) {
-                final category = _filters[i];
-                if (category == register.category) return;
-                Scrollable.of(context).position.jumpTo(0);
-                register.filter(category);
-              },
+            child: Theme(
+              data: pillControls(context),
+              child: PaymentCategoryChips(
+                key: const Key('categories'),
+                categories: [
+                  for (final category in _filters)
+                    PaymentCategory(
+                      category?.label ?? 'Semua',
+                      count: count(category),
+                    ),
+                ],
+                chipKey: (i, _) =>
+                    Key('category-${_filters[i]?.name ?? 'all'}'),
+                selectedIndex: _filters.indexOf(register.category),
+                onSelected: (i) {
+                  final category = _filters[i];
+                  if (category == register.category) return;
+                  Scrollable.of(context).position.jumpTo(0);
+                  register.filter(category);
+                },
+              ),
             ),
           ),
         ),
@@ -141,16 +150,6 @@ class _Catalog extends StatelessWidget {
     );
     return CustomScrollView(
       slivers: [
-        if (tablet)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(gap, gap, gap, 0),
-              child: Text(
-                'Menu',
-                style: PosText.panelTitle(tablet: armsLength(context)),
-              ),
-            ),
-          ),
         if (isShort(context))
           SliverToBoxAdapter(child: filters)
         else
@@ -167,7 +166,7 @@ class _Catalog extends StatelessWidget {
               final layout = row
                   ? PaymentProductTileLayout.row
                   : PaymentProductTileLayout.stacked;
-              final mediaAspectRatio = row ? null : 4 / 3;
+              final mediaAspectRatio = row ? null : 1.0;
               final target = (tablet ? 220 : 180) * k;
               final preferred = ((width + tileGap) / (target + tileGap)).ceil();
               final columns = row
@@ -189,11 +188,9 @@ class _Catalog extends StatelessWidget {
                     add: true,
                   ),
                   crossAxisSpacing: tileGap,
-                  // Give enlarged tablet rows more separation from the pinned
+                  // Give tablet rows more separation from the pinned
                   // filters when the final row reaches the end of the grid.
-                  mainAxisSpacing: tablet && PaymentType.isLarge(context)
-                      ? scaler.scale(tileGap)
-                      : tileGap,
+                  mainAxisSpacing: tablet ? 2 * tileGap : tileGap,
                 ),
                 delegate: SliverChildListDelegate([
                   for (final item in register.visibleCatalog)
@@ -202,7 +199,7 @@ class _Catalog extends StatelessWidget {
                       name: item.name,
                       nameMaxLines: nameLines,
                       price: Money.idr(item.priceIdr),
-                      media: showArt ? ProductArt(item.category) : null,
+                      media: showArt ? ProductArt(item.id) : null,
                       quantity: register.quantityOf(item.id),
                       layout: layout,
                       mediaAspectRatio: mediaAspectRatio,
@@ -281,8 +278,7 @@ class CartPanel extends StatelessWidget {
     );
     final clear = PaymentButton(
       label: 'Kosongkan',
-      icon: Icons.delete_sweep_outlined,
-      variant: PaymentButtonVariant.secondary,
+      variant: PaymentButtonVariant.quiet,
       width: split && large ? PaymentWidth.fill : PaymentWidth.hug,
       onPressed: register.saving
           ? null
@@ -321,64 +317,46 @@ class CartPanel extends StatelessWidget {
         ],
       );
     }
-    final categories = {
-      for (final item in register.catalog) item.id: item.category,
-    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
           child: ListView(
-            padding: EdgeInsets.only(bottom: pad),
             children: [
               header,
-              SizedBox(height: theme.space(PaymentSpace.block)),
               for (final line in lines)
                 PaymentEnterOnce(
                   key: ValueKey(line.itemId),
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      pad,
-                      0,
-                      pad,
-                      theme.space(PaymentSpace.related),
-                    ),
-                    child: OrderLine(
-                      line: line,
-                      category: categories[line.itemId] ?? MenuCategory.coffee,
+                    padding: EdgeInsets.symmetric(horizontal: pad),
+                    child: Column(
+                      children: [
+                        if (line != lines.first) const Divider(height: 1),
+                        Padding(
+                          padding: EdgeInsets.symmetric(vertical: pad),
+                          child: OrderLine(line: line),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              SizedBox(height: theme.space(PaymentSpace.related)),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: pad),
-                child: PaymentPropertyList(
-                  items: [
-                    PaymentPropertyListItem(
-                      label: 'Jumlah item',
-                      valueText: '${register.cartCount}',
-                    ),
-                    PaymentPropertyListItem(
-                      label: 'Subtotal',
-                      value: AmountText(Money.idr(register.cartTotalIdr)),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         ),
-        PaymentActionBar(
-          total: Money.idr(register.cartTotalIdr),
-          action: PaymentButton(
-            key: const Key('pay-cash'),
-            label: 'Bayar',
-            size: PaymentSize.large,
-            icon: large || MediaQuery.textScalerOf(context).scale(16) <= 16
-                ? Icons.payments_outlined
-                : null,
-            onPressed: () =>
-                Navigator.of(context).push(CheckoutRoute(register)),
+        Theme(
+          data: pillControls(context),
+          child: PaymentActionBar(
+            total: Money.idr(register.cartTotalIdr),
+            action: PaymentButton(
+              key: const Key('pay-cash'),
+              label: 'Bayar',
+              size: PaymentSize.large,
+              icon: large || MediaQuery.textScalerOf(context).scale(16) <= 16
+                  ? Icons.payments_outlined
+                  : null,
+              onPressed: () =>
+                  Navigator.of(context).push(CheckoutRoute(register)),
+            ),
           ),
         ),
       ],

@@ -3,21 +3,19 @@
 /// the repo root is the source of truth; every value here is a token there.
 ///
 /// Each color is an OKLCH choice converted to sRGB. WCAG 2 contrast: ink on
-/// the canvas 15.3:1, muted text at least 5.2:1 on every surface, the dark
-/// action's label 16:1, the control border 3.3:1, each status pill 5.4:1.
+/// the canvas 16.4:1, muted text at least 5.2:1 on every surface, the dark
+/// action's label 17:1, the control border 3.4:1, each status pill 5.4:1.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:rakit_ui/rakit_ui.dart';
 
-import '../domain/models.dart';
-
 abstract final class Palette {
-  /// oklch(0.962 0.004 75): the counter, behind everything.
-  static const canvas = Color(0xFFF4F2EF);
+  /// oklch(0.985 0.003 75): the counter, behind everything.
+  static const canvas = Color(0xFFFBFAF8);
 
-  /// oklch(0.995 0.002 75): cards, the order panel, sheets.
-  static const surface = Color(0xFFFEFDFC);
+  /// oklch(1 0 0): cards, the order panel, sheets.
+  static const surface = Color(0xFFFFFFFF);
 
   /// oklch(0.938 0.004 75): the neutral grey tile behind product art,
   /// category counts.
@@ -26,7 +24,7 @@ abstract final class Palette {
   /// oklch(0.902 0.005 75): hairlines and card edges only.
   static const outline = Color(0xFFE1DEDB);
 
-  /// oklch(0.640 0.008 65): edges of inputs and secondary controls (3.3:1).
+  /// oklch(0.640 0.008 65): edges of inputs and secondary controls (3.4:1).
   static const border = Color(0xFF908B87);
 
   /// oklch(0.225 0.008 55): text.
@@ -35,8 +33,8 @@ abstract final class Palette {
   /// oklch(0.490 0.010 60): secondary text.
   static const muted = Color(0xFF655F5B);
 
-  /// oklch(0.235 0.010 55): the one action color, near-black espresso.
-  static const action = Color(0xFF221D1A);
+  /// oklch(0.209 0 0): the one action color, near-black espresso.
+  static const action = Color(0xFF181818);
 
   /// oklch(0.985 0.003 75): text and icons on [action].
   static const onAction = Color(0xFFFBFAF8);
@@ -45,7 +43,7 @@ abstract final class Palette {
   /// panel's mark.
   static const actionRaised = Color(0xFF37322E);
 
-  /// oklch(0.760 0.010 65): muted text on [action] (7.8:1).
+  /// oklch(0.760 0.010 65): muted text on [action] (8.3:1).
   static const onActionMuted = Color(0xFFB6B0AB);
 }
 
@@ -97,12 +95,6 @@ BoxDecoration cardDecoration(PaymentTheme theme) => BoxDecoration(
   boxShadow: cardShadow,
 );
 
-IconData categoryIcon(MenuCategory category) => switch (category) {
-  MenuCategory.coffee => Icons.coffee_outlined,
-  MenuCategory.nonCoffee => Icons.local_drink_outlined,
-  MenuCategory.food => Icons.bakery_dining_outlined,
-};
-
 const fontFamily = 'PlusJakartaSans';
 
 /// App-owned text: titles above the menu and the order.
@@ -125,6 +117,18 @@ abstract final class PosText {
     fontWeight: FontWeight.w800,
     letterSpacing: -0.2,
     color: Palette.ink,
+  );
+}
+
+/// Only the menu filters and ticket action have pill-shaped controls.
+ThemeData pillControls(BuildContext context) {
+  final material = Theme.of(context);
+  final theme = PaymentTheme.of(context);
+  return material.copyWith(
+    extensions: [
+      ...material.extensions.values,
+      theme.copyWith(controlRadius: theme.tagRadius),
+    ],
   );
 }
 

@@ -25,8 +25,7 @@ const _destinations = [
   (RegisterSection.demo, 'Demo', Icons.tune_outlined, Icons.tune),
 ];
 
-/// Rakit's shell everywhere: the full-height sidebar on a tablet, a bottom
-/// bar on a phone and a rail on a phone held on its side.
+/// Keep the catalog wide enough for two products beside the ticket.
 class RegisterShell extends StatelessWidget {
   const RegisterShell({super.key});
 
@@ -38,25 +37,19 @@ class RegisterShell extends StatelessWidget {
       RegisterSection.history => const HistoryScreen(),
       RegisterSection.demo => const DemoScreen(),
     };
-    final title = Text(switch (register.section) {
-      // The tablet sidebar already carries the brand.
-      RegisterSection.menu => isWide(context) ? 'Kasir' : 'Coffeeshop',
-      RegisterSection.history => 'Riwayat',
-      RegisterSection.demo => 'Demo',
-    });
+    final title = switch (register.section) {
+      RegisterSection.menu => const Text('Coffeeshop', style: PosText.brand),
+      RegisterSection.history => const Text('Riwayat'),
+      RegisterSection.demo => const Text('Demo'),
+    };
     return AdaptiveNavShell(
       title: title,
-      breakpoint: wideBreakpoint,
+      // Keep the labeled compact navigation even on the widest tablets.
+      breakpoint: double.infinity,
       splitBreakpoint: splitBreakpoint,
-      // The sidebar runs full height with the brand on top; the bar with
-      // the section name and sync status sits over the content only.
       appBarPlacement: AdaptiveNavAppBarPlacement.content,
       compactNavigation: AdaptiveNavCompactNavigation.bar,
-      // An upright tablet keeps the bottom bar; only short windows get the
-      // rail.
-      railBreakpoint: wideBreakpoint,
-      sidebarWidth: 248,
-      sidebarHeader: const _Brand(),
+      railBreakpoint: railBreakpoint,
       selectedId: register.section.name,
       onSelected: (item) =>
           register.showSection(RegisterSection.values.byName(item.id)),
@@ -138,55 +131,6 @@ class SyncStatus extends StatelessWidget {
               label: short,
               onPressed: () => showSyncSheet(context),
             ),
-    );
-  }
-}
-
-/// The shop's mark at the top of the tablet sidebar.
-class _Brand extends StatelessWidget {
-  const _Brand();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = PaymentTheme.of(context);
-    final type = PaymentType.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        theme.space(PaymentSpace.group),
-        theme.space(PaymentSpace.block),
-        theme.space(PaymentSpace.group),
-        theme.space(PaymentSpace.group),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: Palette.action,
-              borderRadius: theme.controlBorderRadius,
-            ),
-            child: const Icon(Icons.coffee, color: Palette.onAction),
-          ),
-          SizedBox(width: theme.space(PaymentSpace.block)),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // The name never breaks mid-word; at large text it shrinks.
-                const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text('Coffeeshop', style: PosText.brand),
-                ),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text('Kasir · mode tamu', style: type.caption),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

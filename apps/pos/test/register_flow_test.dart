@@ -682,7 +682,26 @@ void main() {
     expect(find.byKey(const Key('pay-cash')), findsOneWidget);
     expect(find.text('Pesanan'), findsOneWidget);
 
-    expect(find.text('Menu').hitTestable(), findsNothing);
+    expect(find.text('Subtotal'), findsNothing);
+    for (final id in ['es-kopi-susu', 'roti-bakar-cokelat']) {
+      final photo = AssetImage('assets/menu/$id.webp');
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey(id)),
+          matching: find.image(photo),
+        ),
+        findsOneWidget,
+      );
+    }
+    final toast = find.byKey(const Key('add-roti-bakar-cokelat'));
+    final image = find.descendant(
+      of: toast,
+      matching: find.image(
+        const AssetImage('assets/menu/roti-bakar-cokelat.webp'),
+      ),
+    );
+    expect(tester.widget<Image>(image).fit, BoxFit.cover);
+    expect(tester.getSize(image).aspectRatio, closeTo(1, 0.01));
     await _selectFood(tester);
     expect(find.byKey(const Key('add-es-kopi-susu')), findsNothing);
     expect(
