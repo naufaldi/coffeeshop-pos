@@ -61,8 +61,8 @@ sha256sum build/app/outputs/flutter-apk/app-profile.apk
 `SYNC_API_URL` is compile-time (`String.fromEnvironment('SYNC_API_URL')` in
 [main.dart](../apps/pos/lib/main.dart); empty means local-only, which cannot
 run the reconnect or active-sync trials). A physical phone reaches the host
-loopback proxy through a USB reverse mapping (`adb reverse tcp:8788
-tcp:8788`); the proxy at `tool/emulator/proxy.py` forwards to the local
+loopback proxy through a USB reverse mapping (`adb -s "$LAB_SERIAL" reverse tcp:8788
+tcp:8788`, scoped to the selected device); the proxy at `tool/emulator/proxy.py` forwards to the local
 Worker on `127.0.0.1:8787` with an isolated local D1, as in
 [tool/emulator/README.md](../tool/emulator/README.md). Do not use the
 emulator-only `10.0.2.2` host on physical hardware, and do not substitute a
@@ -84,16 +84,24 @@ set -euo pipefail
 command -v adb >/dev/null || { echo "preflight: adb not found" >&2; exit 1; }
 [[ -n "${LAB_SERIAL:-}" && -n "${EXPECTED_MODEL:-}" ]] \
   || { echo "preflight: set LAB_SERIAL and EXPECTED_MODEL" >&2; exit 1; }
-state="$(adb -s "$LAB_SERIAL" get-state 2>/dev/null || true)"
+# Refuse emulator serials and network (TCP/IP) targets outright: only a
+# confirmed USB transport may be selected.
+[[ "$LAB_SERIAL" != emulator-* && "$LAB_SERIAL" != *:* ]] \
+  || { echo "preflight: emulator/network target, refusing" >&2; exit 1; }
+line="$(adb devices -l | awk -v s="$LAB_SERIAL" '$1 == s')"
+state="$(awk '{print $2}' <<<"$line")"
+transport="$(awk '{print $3}' <<<"$line")"
 [[ "$state" == "device" ]] \
   || { echo "preflight: device not authorized/online" >&2; exit 1; }
+[[ "$transport" == usb:* ]] \
+  || { echo "preflight: not a USB transport" >&2; exit 1; }
 emulator="$(adb -s "$LAB_SERIAL" shell getprop ro.kernel.qemu | tr -d '\r')"
 model="$(adb -s "$LAB_SERIAL" shell getprop ro.product.model | tr -d '\r')"
 [[ "$emulator" != "1" && "$model" != *sdk_gphone* && "$model" != *sdk* ]] \
   || { echo "preflight: emulator attached, refusing" >&2; exit 1; }
 [[ "$model" == "$EXPECTED_MODEL" ]] \
   || { echo "preflight: model mismatch" >&2; exit 1; }
-echo "preflight: $model selected"
+echo "preflight: $model selected over USB"
 ```
 
 No automatic `adb install`, `pm clear`, `reverse` removal or settings change
@@ -124,8 +132,9 @@ Two proofs must not be conflated:
   other.
 
 Cleanup removes only what the run created: the task's reverse mapping
-(`adb reverse --remove tcp:8788`), any held reply (`POST /release`), and
-settings the operator changed, restored from the recorded initial state.
+(`adb -s "$LAB_SERIAL" reverse --remove tcp:8788`), any held reply
+(`POST /release` below), and settings the operator changed, restored from
+the recorded initial state.
 
 ## 3. Timing protocol
 
@@ -165,37 +174,54 @@ exists for the sale ID after reconnect.
 3. **Cash-save latency, sync idle.** Same cart and tender with sync enabled
    and the queue empty; time Save activation → first saved receipt frame.
    Repeat for a median.
-4. **Cash-save latency, sync active.** Stage a first sale so a sync is in
-   flight during the second save:
+4. **Cash-save latency, sync active.** The proof is that sale two's Save
+   activation falls inside sale one's held-sync window. Sequence matters:
+   stage sale two's cart **before** sale one syncs, then save:
 
-   ```sh
-   curl -s http://127.0.0.1:8789/hold-next   # hold next sales:sync reply
-   ```
+   1. Build sale two's identical cart first and leave it staged.
+   2. Arm the hold. Both control endpoints require POST; `-f` makes any
+      HTTP error fail the trial loudly instead of silently not holding:
 
-   Save sale one and confirm the proxy log records `holding_reply` for its
-   sale ID — that overlap evidence is what makes this trial an active-sync
-   trial. While the reply is held, ring up the identical cart and save
-   sale two, timing it the same way. Release only after a specified,
-   measured hold interval (record start and release timestamps) shorter
-   than the 10 s sync timeout in
-   [sync_client.dart](../apps/pos/lib/services/sync_client.dart), so the
-   held reply lands as a success, not a timeout:
+      ```sh
+      curl -fsS -X POST http://127.0.0.1:8789/hold-next \
+        -H 'content-type: application/json' -d '{}'
+      ```
 
-   ```sh
-   curl -s http://127.0.0.1:8789/release     # release the held reply
-   ```
+   3. Save sale one. Confirm the proxy log records `holding_reply` for its
+      sale ID and note that timestamp (T0). The sync is now in flight and
+      held.
+   4. Immediately activate sale two from the staged cart and Save, timing
+      it the same way. Record the Save timestamp: it must fall after T0
+      and before release. Release only after a specified, measured hold
+      interval shorter than the 10 s sync timeout in
+      [sync_client.dart](../apps/pos/lib/services/sync_client.dart), so the
+      held reply lands as a success, not a timeout:
 
-   Record missed overlaps (sync finished before Save), timeouts and errors
-   as separate outcomes, never averaged into latency. Afterwards verify:
-   both receipts persist, exactly one D1 row per sale, no duplicates, and
-   checkout was never blocked by the held sync.
+      ```sh
+      curl -fsS -X POST http://127.0.0.1:8789/release \
+        -H 'content-type: application/json' -d '{}'
+      ```
+
+   5. Overlap is proven only by time alignment: the proxy log's
+      `holding_reply` timestamp for sale one, sale two's Save timestamp,
+      and `released_held_reply` must show Save inside the held window.
+      A `holding_reply` line alone does not prove overlap. Record missed
+      overlaps (Save outside the window, or sync finished first),
+      timeouts and errors as separate outcomes, never averaged into
+      latency. Afterwards verify: both receipts persist, exactly one D1
+      row per sale, no duplicates, and checkout was never blocked by the
+      held sync.
 
 No controlled-delay result may be reported as CPU, radio or bandwidth
 throttling: the hold adds response delay only. Airplane mode and proxy
-`block` (HTTP 503) are outage conditions, not throttling measurements. If a
-real throttle (for example a device network shaper) is later used, record
-the actual setting or trace; until then the throttling column stays
-`NOT RUN` and the delay trial is labelled as delay, not throttling.
+`block` (HTTP 503) are outage conditions, not throttling measurements.
+This protocol's planned throttling condition is deliberately limited: a
+documented held response delay is the reproducible local condition, and it
+satisfies "checkout stays usable while sync is slow" without claiming any
+shaped link. A real throttle (for example a device network shaper) remains
+outstanding — if one is later used, record the actual setting or trace and
+report it separately from the delay trial. The delay trial is labelled as
+delay, never throttling.
 
 Results table (fill during the run; blank means not run):
 
@@ -263,9 +289,9 @@ never discharged by a document.
 | Order | Issue | Work | Blocked on | Next owner action |
 |---|---|---|---|---|
 | 1 | #13 | TalkBack walkthrough and profile baseline on a named budget phone (this protocol) | A physical lab phone, a physical operator, and a local Worker/D1+proxy setup | Operator runs §1–§4 and fills the sheets |
-| 2 | #14 | Release gate on the exact release commit: lockfiles, format/analyze, Flutter tests, TS typecheck, Vitest core + clean local D1, Worker dry-run, signing setup, physical airplane/reconnect, 200% text, keyboard, rotation, logs and walkthrough clip | #13 evidence; an owner decision on signing-secret custody for this public repo (release builds currently use the debug key) | Release owner runs [release-gate.md](release-gate.md) §6 pass rule, #13 included |
-| 3 | #15 | Deploy Worker and D1 (separate test/public databases), publish signed APK and walkthrough | #14 passing on one commit, plus explicit owner approval to deploy and publish | Owner approves; operator migrates before deploying, smoke-tests, documents rollback |
-| 4 | #16 | Five unaided reviewer sessions against the PRD measures | #15 published installable APK and invited, consenting reviewers | Facilitator observes sessions; targets: ≥4/5 reach a saved receipt within two minutes of launch, ≥4/5 explain local vs synced, 5/5 recognize the QR as nonpayable |
+| 2 | #14 | Release gate on the exact release commit: lockfiles, format/analyze, Flutter tests, TS typecheck, Vitest core + clean local D1, Worker dry-run, signing setup, physical airplane/reconnect on phone and landscape tablet, 200% text, keyboard, rotation, release-build QR spot check, logs and walkthrough clip | #13 evidence; an owner decision on signing-secret custody for this public repo (release builds currently use the debug key) | Release owner runs [release-gate.md](release-gate.md) §6 pass rule, #13 included; the missing airplane/landscape/target-size checks beyond #13's phone scope stay under #14, not #13 |
+| 3 | #15 | Deploy Worker and D1 on the Free plan (separate test/public databases, additive migrations reviewed so the previous Worker still runs), publish the signed APK to GitHub Releases with sideloading notes, and ship the short cash-and-QR walkthrough with a plain account of what was verified and left out | #14 passing on one commit, plus explicit owner approval to deploy and publish | Owner approves; operator applies migrations before the Worker, smoke-tests the published endpoint and API-down cash, and documents the rollback path |
+| 4 | #16 | Five unaided reviewer sessions against the PRD measures: from launch of the installed APK to a saved receipt, then post-attempt questions on local-vs-synced and the nonpayable QR | #15 published installable APK and invited, consenting reviewers | Facilitator observes sessions without helping; targets: ≥4/5 reach a saved receipt within two minutes of launch, ≥4/5 explain local vs synced, 5/5 recognize the QR as nonpayable. Ask after the attempt, turn misunderstood copy into issues, and add no analytics to checkout |
 
 Emulator runs already recorded in [device evidence](device-evidence.md)
 partially support #14 (proxy-enforced phone outage, portrait 200% tablet

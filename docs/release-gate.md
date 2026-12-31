@@ -69,7 +69,8 @@ sandboxes. See the [API reference](../services/api/README.md#admission-caps-rate
 for the exact behavior, including the known limit where a visit refused by
 the day cap later gets `bootstrap_expired`. The emulator quota script ran
 in the completed #9 device session (see [device evidence](device-evidence.md));
-repeating it on physical hardware belongs to #13.
+repeating it on physical hardware, where required for release, stays a #14
+run — #13 covers only the phone TalkBack walkthrough and profiling baseline.
 
 ### Worker dry run
 
@@ -224,7 +225,7 @@ of #14, and #13–#16, stay open and are not consequences of this document:
 | Issue | Criterion / work | Blocked on |
 | --- | --- | --- |
 | #14 | Release signing set up, keystore out of git | Owner decision on secret storage in a public repository, then wiring `build.gradle.kts` |
-| #14 | Airplane/reconnect runs on phone and landscape tablet; 200% text, keyboard and rotation inspected | Partially supplied by the emulator session in [device evidence](device-evidence.md) (phone outage was proxy-enforced, tablet airplane ON state not read back, landscape airplane and landscape 200% not exercised, no phone 48 dp measurement); the physical remainder is #13; the rotation item requires a candidate containing the #10 fix |
+| #14 | Airplane/reconnect runs on phone and landscape tablet; 200% text, keyboard and rotation inspected | Partially supplied by the emulator session in [device evidence](device-evidence.md) (phone outage was proxy-enforced, tablet airplane ON state not read back, landscape airplane and landscape 200% not exercised, no phone 48 dp measurement); the unperformed physical remainder — landscape airplane, landscape 200% text and phone target measurement — stays under #14 and is not discharged by #13's phone-only TalkBack/baseline runs; the rotation item requires a candidate containing the #10 fix |
 | #14 | Logs and a walkthrough clip kept as release evidence | The device runs above; publication itself is #15 |
 | #13 | TalkBack walkthrough on a real phone; profile baseline on a named budget phone | A physical lab phone and operator; protocol and `NOT RUN` result sheets in [physical Android checks](physical-android.md); #14 listing it as a dependency does not make this document that proof |
 | #15 | Deploy Worker and D1, publish signed APK and walkthrough | Owner approval, after #14 passes; depends on #14 |
