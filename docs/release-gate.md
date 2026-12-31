@@ -4,7 +4,11 @@ The checks a release candidate must pass on one exact commit before it may be
 published. This document is the gate for
 [#14](https://github.com/naufaldi/coffeeshop-pos/issues/14); writing it does
 not close #14. Signing, the on-device runs and the walkthrough named below
-have not been done yet, so no release can pass this gate today.
+have not been done yet, so no release can pass this gate today. The physical
+phone runs TalkBack and the budget-phone baseline are specified in
+[physical Android checks](physical-android.md) for
+[#13](https://github.com/naufaldi/coffeeshop-pos/issues/13); all of its
+results are `NOT RUN` until an operator runs them on a named device.
 
 Nothing here deploys, signs for publication or uploads anything. The Worker
 step is a dry run, the APK step builds locally, and publication stays under
@@ -63,8 +67,9 @@ sandbox lifetime with `quota_exceeded` rejections past the cap, the Workers
 rate-limit bindings, and the scheduled cleanup of expired and long-revoked
 sandboxes. See the [API reference](../services/api/README.md#admission-caps-rate-limits-and-cleanup-7)
 for the exact behavior, including the known limit where a visit refused by
-the day cap later gets `bootstrap_expired`. The on-device quota script is
-still part of #9 below.
+the day cap later gets `bootstrap_expired`. The emulator quota script ran
+in the completed #9 device session (see [device evidence](device-evidence.md));
+repeating it on physical hardware belongs to #13.
 
 ### Worker dry run
 
@@ -125,6 +130,11 @@ tool/release_apk.sh --no-cache -- --dart-define=SYNC_API_URL=http://10.0.2.2:878
 sha256sum build/release-apk/app-release.apk
 ```
 
+On a physical phone the same define points at `http://127.0.0.1:8788/v1`
+reached through a USB reverse mapping to the host loopback proxy; see
+[physical Android checks](physical-android.md) §1. The `10.0.2.2` host above
+is emulator-only.
+
 Expected: `build/release-apk/app-release.apk` plus its SHA-256, recorded
 with the build command. The sync URL is compile-time
 (`String.fromEnvironment('SYNC_API_URL')` in
@@ -176,8 +186,9 @@ script for a local emulator, following [fault scenarios](fault-scenarios.md):
   online: it becomes **Tersinkron**, via reconnect or **Sinkronkan sekarang**.
   Compare local history with D1 after each step.
 - **Process death** — force-stop right after saving, reopen offline: same
-  receipt, lines, total and one pending upload with the same ID. This is the
-  named-device proof still owed by #3/#25 in the #9 device session.
+  receipt, lines, total and one pending upload with the same ID. Proven on
+  the hosted emulators in the completed #9 session; physical repetition is
+  owed under #13 (see [physical Android checks](physical-android.md)).
 - **Reset** — cancel leaves everything; confirm names the queued loss,
   deletes the local visit, and the next sale starts at `CS-0001` in a new
   visit. A held reply for the old visit changes nothing.
@@ -188,7 +199,10 @@ script for a local emulator, following [fault scenarios](fault-scenarios.md):
   in both directions, on phone and tablet. Checkout and Save must stay
   reachable with targets of at least 48 dp.
 
-The device fault scripts belong to #9 (the planned single Android session).
+The device fault scripts ran in the completed #9 Android session on hosted
+emulators, with per-criterion verdicts in [device evidence](device-evidence.md).
+The TalkBack walkthrough and budget-phone profile baseline on a physical
+phone remain #13, specified in [physical Android checks](physical-android.md).
 Rotation must preserve the cart **and** the catalog and history scroll
 position — the behavior fixed for
 [#10](https://github.com/naufaldi/coffeeshop-pos/issues/10) and merged to
@@ -210,15 +224,17 @@ of #14, and #13–#16, stay open and are not consequences of this document:
 | Issue | Criterion / work | Blocked on |
 | --- | --- | --- |
 | #14 | Release signing set up, keystore out of git | Owner decision on secret storage in a public repository, then wiring `build.gradle.kts` |
-| #14 | Airplane/reconnect runs on phone and landscape tablet; 200% text, keyboard and rotation inspected | The emulator session in [device evidence](device-evidence.md) supplies the runs; the rotation item requires a candidate containing the #10 fix |
+| #14 | Airplane/reconnect runs on phone and landscape tablet; 200% text, keyboard and rotation inspected | Partially supplied by the emulator session in [device evidence](device-evidence.md) (phone outage was proxy-enforced, tablet airplane ON state not read back, landscape airplane and landscape 200% not exercised, no phone 48 dp measurement); the physical remainder is #13; the rotation item requires a candidate containing the #10 fix |
 | #14 | Logs and a walkthrough clip kept as release evidence | The device runs above; publication itself is #15 |
-| #13 | TalkBack walkthrough on a real phone; profile baseline on a named budget phone | A physical Android phone; #14 listing it as a dependency does not make this document that proof |
+| #13 | TalkBack walkthrough on a real phone; profile baseline on a named budget phone | A physical lab phone and operator; protocol and `NOT RUN` result sheets in [physical Android checks](physical-android.md); #14 listing it as a dependency does not make this document that proof |
 | #15 | Deploy Worker and D1, publish signed APK and walkthrough | Owner approval, after #14 passes; depends on #14 |
 | #16 | Five reviewer sessions against the PRD measures | An installable signed APK from #15; depends on #15 |
 
 #14 also lists #9 and #12 as dependencies. #12 was closed as not planned
 (superseded by the offline static-QR design in PR #49, see the
-[TRD](trd.md)); #9 is the device session in section 4 and is still open.
+[TRD](trd.md)); #9 was closed completed: the hosted-emulator session in
+section 4 ran and is recorded in [device evidence](device-evidence.md),
+with the physical-device remainder tracked by #13.
 The former "No GitHub Actions" criterion is superseded: CI exists and runs
 `tool/check.sh` (section 2). Per the
 [PRD](prd.md#how-we-know-it-works), the reviewer targets in #16 and the budget-phone
@@ -227,8 +243,11 @@ baseline in #13 are proposed release targets, not observed results.
 ## 6. Pass rule
 
 The gate passes only when sections 2–4 pass on the same commit, with signing
-(section 3) in place. Anything unperformed is listed as outstanding in the
-release notes — an unchecked step is a gate that has not passed, not a
+(section 3) in place and the #13 physical checks in
+[physical Android checks](physical-android.md) actually run on a named
+device (isolated offline and active-sync held-reply trials kept distinct,
+TalkBack inventory filled from heard speech). Anything unperformed is listed
+as outstanding in the release notes — an unchecked step is a gate that has not passed, not a
 passed gate with a footnote. Publishing the APK and walkthrough, and
 deploying the Worker, are #15 and need separate approval; passing this gate
 does not authorize either.
