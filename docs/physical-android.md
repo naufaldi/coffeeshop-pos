@@ -175,11 +175,18 @@ exists for the sale ID after reconnect.
    and the queue empty; time Save activation → first saved receipt frame.
    Repeat for a median.
 4. **Cash-save latency, sync active.** The proof is that sale two's Save
-   activation falls inside sale one's held-sync window. Sequence matters:
-   stage sale two's cart **before** sale one syncs, then save:
+   activation falls inside sale one's held-sync window. The register has
+   one cart and a successful Save clears it, so sale two cannot be staged
+   before sale one is saved. Instead, queue sale one offline first, stage
+   sale two, then bring sale one's retry into the held window:
 
-   1. Build sale two's identical cart first and leave it staged.
-   2. Arm the hold. Both control endpoints require POST; `-f` makes any
+   1. With no reverse tunnel present (record it absent), save sale one —
+      the identical cart and tender — offline. Confirm it is queued:
+      receipt reads **Tersimpan di perangkat** and the sync sheet/history
+      shows it pending.
+   2. Stage sale two: build the identical cart and enter the Rp50.000
+      tender, stopping before Save.
+   3. Arm the hold. Both control endpoints require POST; `-f` makes any
       HTTP error fail the trial loudly instead of silently not holding:
 
       ```sh
@@ -187,12 +194,14 @@ exists for the sale ID after reconnect.
         -H 'content-type: application/json' -d '{}'
       ```
 
-   3. Save sale one. Confirm the proxy log records `holding_reply` for its
-      sale ID and note that timestamp (T0). The sync is now in flight and
-      held.
-   4. Immediately activate sale two from the staged cart and Save, timing
-      it the same way. Record the Save timestamp: it must fall after T0
-      and before release. Release only after a specified, measured hold
+   4. Create the tunnel scoped to the selected device
+      (`adb -s "$LAB_SERIAL" reverse tcp:8788 tcp:8788`), then trigger
+      sale one's retry (**Sinkronkan sekarang** or reconnect) and await
+      the proxy log's `holding_reply` for sale one's ID; note that
+      timestamp (T0). The sync is now in flight and held.
+   5. Save sale two from the staged cart during the hold, timing it the
+      same way. Record the Save timestamp: it must fall after T0 and
+      before release. Release only after a specified, measured hold
       interval shorter than the 10 s sync timeout in
       [sync_client.dart](../apps/pos/lib/services/sync_client.dart), so the
       held reply lands as a success, not a timeout:
@@ -290,7 +299,7 @@ never discharged by a document.
 |---|---|---|---|---|
 | 1 | #13 | TalkBack walkthrough and profile baseline on a named budget phone (this protocol) | A physical lab phone, a physical operator, and a local Worker/D1+proxy setup | Operator runs §1–§4 and fills the sheets |
 | 2 | #14 | Release gate on the exact release commit: lockfiles, format/analyze, Flutter tests, TS typecheck, Vitest core + clean local D1, Worker dry-run, signing setup, physical airplane/reconnect on phone and landscape tablet, 200% text, keyboard, rotation, release-build QR spot check, logs and walkthrough clip | #13 evidence; an owner decision on signing-secret custody for this public repo (release builds currently use the debug key) | Release owner runs [release-gate.md](release-gate.md) §6 pass rule, #13 included; the missing airplane/landscape/target-size checks beyond #13's phone scope stay under #14, not #13 |
-| 3 | #15 | Deploy Worker and D1 on the Free plan (separate test/public databases, additive migrations reviewed so the previous Worker still runs), publish the signed APK to GitHub Releases with sideloading notes, and ship the short cash-and-QR walkthrough with a plain account of what was verified and left out | #14 passing on one commit, plus explicit owner approval to deploy and publish | Owner approves; operator applies migrations before the Worker, smoke-tests the published endpoint and API-down cash, and documents the rollback path |
+| 3 | #15 | Deploy the Worker to `workers.dev` and D1 on the Free plan (separate test/public databases, additive migrations reviewed so the previous Worker still runs), publish the signed APK to GitHub Releases with sideloading notes, and ship the short cash-and-QR walkthrough with a plain account of what was verified and left out | #14 passing on one commit, plus explicit owner approval to deploy and publish | Owner approves; operator applies migrations before the Worker, smoke-tests the published `workers.dev` endpoint and API-down cash, and documents the rollback path |
 | 4 | #16 | Five unaided reviewer sessions against the PRD measures: from launch of the installed APK to a saved receipt, then post-attempt questions on local-vs-synced and the nonpayable QR | #15 published installable APK and invited, consenting reviewers | Facilitator observes sessions without helping; targets: ≥4/5 reach a saved receipt within two minutes of launch, ≥4/5 explain local vs synced, 5/5 recognize the QR as nonpayable. Ask after the attempt, turn misunderstood copy into issues, and add no analytics to checkout |
 
 Emulator runs already recorded in [device evidence](device-evidence.md)
