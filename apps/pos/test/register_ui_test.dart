@@ -428,15 +428,17 @@ void main() {
       expect(registerRail, findsOneWidget);
       expect(tester.getTopLeft(registerRail).dy, greaterThanOrEqualTo(32));
 
-      // All 6 first-two-row cards and their action buttons sit above the 24 dp gesture inset.
+      // All 6 first-two-row cards in Galeri visual order and their action
+      // buttons sit above the 24 dp gesture inset.
       const firstSix = [
         'es-kopi-susu',
-        'kopi-tubruk',
-        'americano',
+        'roti-bakar-cokelat',
+        'matcha-latte',
         'cappuccino',
-        'es-teh-manis',
         'es-teh-lemon',
+        'pisang-goreng',
       ];
+      final rects = <Rect>[];
       for (final id in firstSix) {
         final addRect = tester.getRect(find.byKey(Key('add-$id')));
         expect(
@@ -445,7 +447,107 @@ void main() {
           reason: 'Action button for $id should stay above the gesture inset',
         );
         expect(addRect.height, greaterThanOrEqualTo(48));
+        rects.add(tester.getRect(find.byKey(Key('card-$id'))));
       }
+      // Row 1: 0, 1, 2 left-to-right; Row 2: 3, 4, 5 left-to-right below row 1.
+      expect(rects[0].top, closeTo(rects[1].top, 0.5));
+      expect(rects[1].top, closeTo(rects[2].top, 0.5));
+      expect(rects[0].left, lessThan(rects[1].left));
+      expect(rects[1].left, lessThan(rects[2].left));
+      expect(rects[3].top, greaterThan(rects[0].bottom));
+      expect(rects[3].top, closeTo(rects[4].top, 0.5));
+      expect(rects[4].top, closeTo(rects[5].top, 0.5));
+      expect(rects[3].left, lessThan(rects[4].left));
+      expect(rects[4].left, lessThan(rects[5].left));
+    },
+  );
+
+  testWidgets(
+    'Galeri grows photos and card whitespace on taller tablets while preserving fixture order',
+    (tester) async {
+      await _openRegister(tester, size: const Size(1280, 800));
+      tester.view.padding = const FakeViewPadding(top: 32, bottom: 24);
+      tester.view.viewPadding = const FakeViewPadding(top: 32, bottom: 24);
+      await tester.pumpAndSettle();
+
+      // Fixture catalog order stays untouched even though Galeri displays featured items first.
+      final register = RegisterScope.of(
+        tester.element(find.byKey(const Key('card-es-kopi-susu'))),
+      );
+      expect(register.catalog.take(3).map((i) => i.id).toList(), [
+        'es-kopi-susu',
+        'kopi-tubruk',
+        'americano',
+      ]);
+
+      final coffeeCard = find.byKey(const Key('card-es-kopi-susu'));
+      final coffeeImg = find.descendant(
+        of: coffeeCard,
+        matching: find.byType(Image),
+      );
+      final compactCardH = tester.getSize(coffeeCard).height;
+      final compactImgH = tester.getSize(coffeeImg).height;
+
+      // Taller tablet (1280x1024) grows photo height and vertical card whitespace.
+      tester.view.physicalSize = const Size(1280, 1024);
+      await tester.pumpAndSettle();
+      final tallCardH = tester.getSize(coffeeCard).height;
+      final tallImgH = tester.getSize(coffeeImg).height;
+      expect(tallImgH, greaterThan(compactImgH + 20));
+      expect(tallCardH, greaterThan(compactCardH + 20));
+    },
+  );
+
+  testWidgets(
+    'Galeri floating ticket uses larger white-framed thumbnail, pinned header and fixed Bayar',
+    (tester) async {
+      await _openRegister(tester, size: const Size(1280, 800));
+      for (final id in [
+        'es-kopi-susu',
+        'roti-bakar-cokelat',
+        'matcha-latte',
+        'cappuccino',
+        'es-teh-lemon',
+        'pisang-goreng',
+      ]) {
+        await tester.tap(find.byKey(Key('add-$id')));
+        await tester.pumpAndSettle();
+      }
+
+      // Wide split ticket: 68 dp white surface thumbnail with outline hairline.
+      final thumbFinder = find.byKey(const Key('ticket-thumb-es-kopi-susu'));
+      expect(tester.getSize(thumbFinder), const Size(68, 68));
+      final photo = find.descendant(
+        of: thumbFinder,
+        matching: find.byType(Image),
+      );
+      // Keep the opaque photo clear of the rounded border.
+      expect(tester.getRect(photo), tester.getRect(thumbFinder).deflate(5));
+      final thumbDecoration =
+          tester.widget<Container>(thumbFinder).decoration! as BoxDecoration;
+      expect(thumbDecoration.color, Palette.surface);
+      expect((thumbDecoration.border! as Border).top.color, Palette.outline);
+
+      // Pinned Detail pesanan header and fixed Bayar stay put while scrolling lines.
+      final headerBefore = tester.getRect(find.text('Detail pesanan'));
+      final payBefore = tester.getRect(find.byKey(const Key('pay-cash')));
+      final ticketList = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      tester.state<ScrollableState>(ticketList).position.jumpTo(120);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('Detail pesanan')), headerBefore);
+      expect(tester.getRect(find.byKey(const Key('pay-cash'))), payBefore);
+
+      // Portrait tablet (800x1280) steps down to 56 dp thumbnail cleanly.
+      tester.view.physicalSize = const Size(800, 1280);
+      await tester.pumpAndSettle();
+      tester.state<ScrollableState>(ticketList).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(thumbFinder), const Size(56, 56));
     },
   );
 }

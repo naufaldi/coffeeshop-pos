@@ -528,7 +528,20 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const Key('cart-count'))).data, '98');
     await tester.tap(ticketPlus);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('add-kopi-tubruk')));
+    final tubruk = find.byKey(const Key('add-kopi-tubruk'));
+    await tester.scrollUntilVisible(
+      tubruk,
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(tubruk);
+    await tester.pumpAndSettle();
+    await tester.tap(tubruk);
     await tester.pumpAndSettle();
     expect(
       tester.widget<Text>(find.byKey(const Key('cart-count'))).data,

@@ -152,61 +152,72 @@ class OrderLine extends StatelessWidget {
       onPressed: disabled ? null : () => register.removeLine(line.itemId),
     );
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (!large) ...[
-          Container(
-            width: isTablet(context) ? 56 : 52,
-            height: isTablet(context) ? 56 : 52,
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: theme.surface,
-              borderRadius: theme.controlBorderRadius,
-              border: Border.all(color: theme.outline),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: ProductArt(line.itemId),
-          ),
-          SizedBox(width: gap),
-        ],
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final thumbSize = isSplit(context) && constraints.maxWidth >= 290
+            ? 68.0
+            : 56.0;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!large) ...[
+              Container(
+                key: Key('ticket-thumb-${line.itemId}'),
+                width: thumbSize,
+                height: thumbSize,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: theme.surface,
+                  borderRadius: theme.controlBorderRadius,
+                  border: Border.all(color: theme.outline),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: ProductArt(line.itemId),
+              ),
+              SizedBox(width: gap),
+            ],
+            Expanded(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      line.name,
-                      style: type.label.copyWith(fontWeight: FontWeight.w600),
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          line.name,
+                          style: type.label.copyWith(
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -0.25,
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: theme.space(PaymentSpace.related)),
+                      AmountText(
+                        Money.idr(line.totalIdr),
+                        variant: AmountTextVariant.total,
+                      ),
+                    ],
                   ),
-                  SizedBox(width: theme.space(PaymentSpace.related)),
-                  AmountText(
-                    Money.idr(line.totalIdr),
-                    variant: AmountTextVariant.total,
+                  SizedBox(height: theme.space(PaymentSpace.inline)),
+                  Text(
+                    '${rupiah(line.unitPriceIdr)} / $unit',
+                    style: type.tabular(type.caption),
+                  ),
+                  SizedBox(height: theme.space(PaymentSpace.related)),
+                  OverflowBar(
+                    alignment: MainAxisAlignment.spaceBetween,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    spacing: theme.space(PaymentSpace.related),
+                    overflowSpacing: theme.space(PaymentSpace.inline),
+                    children: [pillStepper, removeButton],
                   ),
                 ],
               ),
-              SizedBox(height: theme.space(PaymentSpace.inline)),
-              Text(
-                '${rupiah(line.unitPriceIdr)} / $unit',
-                style: type.tabular(type.caption),
-              ),
-              SizedBox(height: theme.space(PaymentSpace.related)),
-              OverflowBar(
-                alignment: MainAxisAlignment.spaceBetween,
-                overflowAlignment: OverflowBarAlignment.end,
-                spacing: theme.space(PaymentSpace.related),
-                overflowSpacing: theme.space(PaymentSpace.inline),
-                children: [pillStepper, removeButton],
-              ),
-            ],
-          ),
-        ),
-      ],
+            ),
+          ],
+        );
+      },
     );
   }
 }

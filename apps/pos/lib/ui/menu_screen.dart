@@ -23,14 +23,17 @@ class MenuScreen extends StatelessWidget {
       builder: (context, constraints) {
         if (isSplit(context)) {
           final wide = constraints.maxWidth >= 1000;
-          final ticketWidth = wide ? 340.0 : 316.0;
-          final margin = wide ? 20.0 : 16.0;
+          final ticketWidth = wide ? 344.0 : 316.0;
+          final margin = theme.space(
+            wide ? PaymentSpace.section : PaymentSpace.group,
+          );
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
                 child: _Catalog(
                   compact: constraints.maxWidth - ticketWidth - margin < 420,
+                  wide: wide,
                 ),
               ),
               Padding(
@@ -77,12 +80,38 @@ class MenuScreen extends StatelessWidget {
 }
 
 class _Catalog extends StatefulWidget {
-  const _Catalog({this.compact = false});
+  const _Catalog({this.compact = false, this.wide = false});
 
   final bool compact;
+  final bool wide;
 
   @override
   State<_Catalog> createState() => _CatalogState();
+}
+
+/// Selected Galeri visual order: featured mixed showcase in the first two
+/// tablet rows, followed by remaining catalog items in fixture order.
+const _galeriPriority = <String, int>{
+  'es-kopi-susu': 0,
+  'roti-bakar-cokelat': 1,
+  'matcha-latte': 2,
+  'cappuccino': 3,
+  'es-teh-lemon': 4,
+  'pisang-goreng': 5,
+};
+
+List<CatalogItem> _orderForGaleri(List<CatalogItem> items) {
+  if (items.length < 2) return items;
+  final indexed = items.indexed.toList();
+  indexed.sort((a, b) {
+    final pa = _galeriPriority[a.$2.id];
+    final pb = _galeriPriority[b.$2.id];
+    if (pa != null && pb != null) return pa.compareTo(pb);
+    if (pa != null) return -1;
+    if (pb != null) return 1;
+    return a.$1.compareTo(b.$1);
+  });
+  return [for (final (_, item) in indexed) item];
 }
 
 class _CatalogState extends State<_Catalog> {
@@ -112,6 +141,7 @@ class _CatalogState extends State<_Catalog> {
     required double cellWidth,
     required double photoHeight,
     required double pad,
+    required double photoGap,
   }) {
     final theme = PaymentTheme.of(context);
     final type = PaymentType.of(context);
@@ -144,7 +174,7 @@ class _CatalogState extends State<_Catalog> {
     buttonPainter.dispose();
 
     final nameStyle = base.merge(
-      type.label.copyWith(fontWeight: FontWeight.w600),
+      type.label.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.25),
     );
     var nameH = measure(nameStyle, 1);
     for (final item in items) {
@@ -164,7 +194,7 @@ class _CatalogState extends State<_Catalog> {
     );
     return pad * 2 +
         photoHeight +
-        theme.space(PaymentSpace.related) +
+        photoGap +
         nameH +
         theme.space(PaymentSpace.inline) +
         priceH +
@@ -185,12 +215,12 @@ class _CatalogState extends State<_Catalog> {
     final gap = theme.space(
       widget.compact
           ? PaymentSpace.related
-          : tablet
+          : widget.wide || (tablet && !isSplit(context))
           ? PaymentSpace.section
           : PaymentSpace.group,
     );
     final tileGap = theme.space(PaymentSpace.block);
-    final items = register.visibleCatalog;
+    final items = _orderForGaleri(register.visibleCatalog);
 
     final filters = ColoredBox(
       color: theme.canvas,
@@ -199,7 +229,7 @@ class _CatalogState extends State<_Catalog> {
           gap,
           tileGap,
           gap,
-          theme.space(PaymentSpace.inline),
+          theme.space(PaymentSpace.related),
         ),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -262,7 +292,7 @@ class _CatalogState extends State<_Catalog> {
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
               gap,
-              theme.space(PaymentSpace.related),
+              theme.space(PaymentSpace.inline),
               gap,
               gap,
             ),
@@ -287,27 +317,54 @@ class _CatalogState extends State<_Catalog> {
                     ? 2
                     : 1;
                 final cell = (width - tileGap * (columns - 1)) / columns;
-                final photoHeight = (cell * 0.50).clamp(108.0, 132.0);
-                final cardPad = theme.space(PaymentSpace.block);
+                final topSliverPad = theme.space(PaymentSpace.inline);
+                final usableHeight =
+                    constraints.viewportMainAxisExtent -
+                    MediaQuery.paddingOf(context).bottom;
+                final spacious = usableHeight >= 760 && columns >= 2;
+                final cardPad = theme.space(
+                  cell >= 220 ? PaymentSpace.group : PaymentSpace.block,
+                );
+                final photoGap = theme.space(
+                  spacious ? PaymentSpace.group : PaymentSpace.block,
+                );
+                final rowGap = theme.space(
+                  spacious ? PaymentSpace.group : PaymentSpace.block,
+                );
+                final chromeHeight = _stackedExtent(
+                  context,
+                  items: items,
+                  cellWidth: cell,
+                  photoHeight: 0,
+                  pad: cardPad,
+                  photoGap: photoGap,
+                );
+                // Keep 2 complete rows above the gesture inset on 3-column
+                // landscape tablets, and let photos + whitespace grow on
+                // taller tablets.
+                final targetPhoto =
+                    140.0 + math.max(0.0, usableHeight - 600.0) * 0.35;
+                var maxPhoto = math.min(204.0, math.max(108.0, cell * 0.72));
+                if (columns == 3 && usableHeight > 0) {
+                  final fitTwoRows =
+                      (usableHeight - topSliverPad - rowGap) / 2 - chromeHeight;
+                  maxPhoto = math.min(maxPhoto, math.max(108.0, fitTwoRows));
+                }
+                final photoHeight = targetPhoto.clamp(108.0, maxPhoto);
                 return SliverGrid.builder(
                   itemCount: items.length,
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: columns,
-                    mainAxisExtent: _stackedExtent(
-                      context,
-                      items: items,
-                      cellWidth: cell,
-                      photoHeight: photoHeight,
-                      pad: cardPad,
-                    ),
+                    mainAxisExtent: chromeHeight + photoHeight,
                     crossAxisSpacing: tileGap,
-                    mainAxisSpacing: tileGap,
+                    mainAxisSpacing: rowGap,
                   ),
                   itemBuilder: (context, index) => _MenuGridCard(
                     key: Key('card-${items[index].id}'),
                     item: items[index],
                     photoHeight: photoHeight,
                     padding: cardPad,
+                    photoGap: photoGap,
                   ),
                 );
               },
@@ -340,11 +397,13 @@ class _MenuGridCard extends StatelessWidget {
     required this.item,
     required this.photoHeight,
     required this.padding,
+    required this.photoGap,
   });
 
   final CatalogItem item;
   final double photoHeight;
   final double padding;
+  final double photoGap;
 
   @override
   Widget build(BuildContext context) {
@@ -363,13 +422,14 @@ class _MenuGridCard extends StatelessWidget {
               height: photoHeight,
               child: Center(child: ProductArt(item.id)),
             ),
-            SizedBox(height: theme.space(PaymentSpace.related)),
+            SizedBox(height: photoGap),
             Text(
               item.name,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: type.label.copyWith(
                 fontWeight: FontWeight.w600,
+                letterSpacing: -0.25,
                 color: theme.textPrimary,
               ),
             ),
@@ -425,6 +485,7 @@ class _MenuRowCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: type.label.copyWith(
                     fontWeight: FontWeight.w600,
+                    letterSpacing: -0.25,
                     color: theme.textPrimary,
                   ),
                 ),
@@ -666,156 +727,170 @@ class CartPanel extends StatelessWidget {
     final theme = PaymentTheme.of(context);
     final type = PaymentType.of(context);
     final lines = register.cartLines;
-    final pad = theme.space(PaymentSpace.group);
     final split = isSplit(context);
+    final large = PaymentType.isLarge(context);
 
-    final clearButton = PaymentIconButton(
-      key: const Key('clear-cart'),
-      icon: Icons.close,
-      tooltip: 'Kosongkan pesanan',
-      onPressed: register.saving
-          ? null
-          : () => unawaited(_confirmClear(context, register)),
-    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wideTicket = split && !large && constraints.maxWidth >= 336;
+        final pad = theme.space(
+          wideTicket ? PaymentSpace.section : PaymentSpace.group,
+        );
 
-    final header = Padding(
-      padding: EdgeInsets.fromLTRB(
-        pad,
-        pad,
-        pad - 12,
-        theme.space(PaymentSpace.related),
-      ),
-      child: Row(
-        children: [
-          if (split)
-            Expanded(
-              child: Text(
-                'Detail pesanan',
-                style: PosText.panelTitle(tablet: armsLength(context)),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            )
-          else
-            const Spacer(),
-          if (lines.isNotEmpty) clearButton,
-        ],
-      ),
-    );
+        final clearButton = PaymentIconButton(
+          key: const Key('clear-cart'),
+          icon: Icons.close,
+          tooltip: 'Kosongkan pesanan',
+          onPressed: register.saving
+              ? null
+              : () => unawaited(_confirmClear(context, register)),
+        );
 
-    if (lines.isEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (split) header,
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                padding: EdgeInsets.all(pad),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: math.max(0, constraints.maxHeight - pad * 2),
-                  ),
-                  child: const Center(
-                    child: StateMessage(
-                      icon: Icons.shopping_bag_outlined,
-                      title: 'Belum ada pesanan',
-                      message: 'Ketuk menu untuk menambahkan.',
-                      layout: StateMessageLayout.stacked,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+        final header = Padding(
+          padding: EdgeInsets.fromLTRB(
+            pad,
+            pad,
+            pad - 12,
+            theme.space(PaymentSpace.related),
           ),
-        ],
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: ListView(
+          child: Row(
             children: [
-              header,
-              for (final line in lines)
-                PaymentEnterOnce(
-                  key: ValueKey(line.itemId),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: pad,
-                      vertical: theme.space(PaymentSpace.block),
-                    ),
-                    child: OrderLine(line: line),
+              if (split)
+                Expanded(
+                  child: Text(
+                    'Detail pesanan',
+                    style: PosText.panelTitle(tablet: armsLength(context)),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
+                )
+              else
+                const Spacer(),
+              if (lines.isNotEmpty) clearButton,
             ],
           ),
-        ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: theme.surface,
-            border: Border(top: BorderSide(color: theme.outline)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: EdgeInsets.all(pad),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'Jumlah item',
-                          style: type.label.copyWith(
-                            color: theme.textSecondary,
-                          ),
+        );
+
+        if (lines.isEmpty) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (split) header,
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, emptyConstraints) => SingleChildScrollView(
+                    padding: EdgeInsets.all(pad),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: math.max(
+                          0,
+                          emptyConstraints.maxHeight - pad * 2,
                         ),
                       ),
-                      SizedBox(width: theme.space(PaymentSpace.related)),
-                      Text(
-                        '${register.cartCount}',
-                        key: const Key('cart-count'),
-                        style: type.tabular(type.heading),
+                      child: const Center(
+                        child: StateMessage(
+                          icon: Icons.shopping_bag_outlined,
+                          title: 'Belum ada pesanan',
+                          message: 'Ketuk menu untuk menambahkan.',
+                          layout: StateMessageLayout.stacked,
+                        ),
                       ),
-                    ],
+                    ),
                   ),
-                  SizedBox(height: theme.space(PaymentSpace.related)),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(child: Text('Total', style: type.heading)),
-                      SizedBox(width: theme.space(PaymentSpace.related)),
-                      AmountText(
-                        Money.idr(register.cartTotalIdr),
-                        variant: AmountTextVariant.large,
+                ),
+              ),
+            ],
+          );
+        }
+
+        final pinHeader = split && !large;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (pinHeader) header,
+            Expanded(
+              child: ListView(
+                children: [
+                  if (!pinHeader) header,
+                  for (final line in lines)
+                    PaymentEnterOnce(
+                      key: ValueKey(line.itemId),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: pad,
+                          vertical: theme.space(PaymentSpace.block),
+                        ),
+                        child: OrderLine(line: line),
                       ),
-                    ],
-                  ),
-                  SizedBox(height: theme.space(PaymentSpace.group)),
-                  PaymentButton(
-                    key: const Key('pay-cash'),
-                    label: 'Bayar',
-                    icon: Icons.arrow_forward,
-                    size: PaymentSize.large,
-                    width: PaymentWidth.fill,
-                    onPressed: register.saving
-                        ? null
-                        : () => Navigator.of(
-                            context,
-                          ).push(CheckoutRoute(register)),
-                  ),
+                    ),
                 ],
               ),
             ),
-          ),
-        ),
-      ],
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: theme.surface,
+                border: Border(top: BorderSide(color: theme.outline)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: EdgeInsets.all(pad),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Jumlah item',
+                              style: type.label.copyWith(
+                                color: theme.textSecondary,
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: theme.space(PaymentSpace.related)),
+                          Text(
+                            '${register.cartCount}',
+                            key: const Key('cart-count'),
+                            style: type.tabular(type.heading),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: theme.space(PaymentSpace.related)),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(child: Text('Total', style: type.heading)),
+                          SizedBox(width: theme.space(PaymentSpace.related)),
+                          AmountText(
+                            Money.idr(register.cartTotalIdr),
+                            variant: AmountTextVariant.large,
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: theme.space(PaymentSpace.group)),
+                      PaymentButton(
+                        key: const Key('pay-cash'),
+                        label: 'Bayar',
+                        icon: Icons.arrow_forward,
+                        size: PaymentSize.large,
+                        width: PaymentWidth.fill,
+                        onPressed: register.saving
+                            ? null
+                            : () => Navigator.of(
+                                context,
+                              ).push(CheckoutRoute(register)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
